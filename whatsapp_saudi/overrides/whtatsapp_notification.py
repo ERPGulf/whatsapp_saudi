@@ -783,10 +783,18 @@ class ERPGulfNotification(Notification):
         return results
 
     def get_latest_image_attachment(self, doc):
-        """Return (file_name, content) of the latest image attached to doc, or None."""
+        """
+        Return (file_name, content) of the latest image added to doc through the
+        "Attach WhatsApp Image" button, or None. Other attachments are ignored.
+        """
         files = frappe.get_all(
             "File",
-            filters={"attached_to_doctype": doc.doctype, "attached_to_name": doc.name, "is_folder": 0},
+            filters={
+                "attached_to_doctype": doc.doctype,
+                "attached_to_name": doc.name,
+                "is_folder": 0,
+                "custom_whatsapp_image": 1,
+            },
             fields=["name", "file_name"],
             order_by="creation desc",
         )
@@ -1214,7 +1222,8 @@ class ERPGulfNotification(Notification):
                         "Bevatel": self.send_bevatel_template_message,
                     }.get(rasayel_api, self.send_whatsapp_without_pdf)
 
-                # "Attach Image": send the doc's latest image attachment (4Whats.net only).
+                # "Attach Image": send the latest image added with the "Attach WhatsApp Image"
+                # button on the doc (4Whats.net only).
                 # Without attach_print the image carries the message as caption (falls back
                 # to text when no image); with attach_print the image is sent after the PDF.
                 send_image = self.get("custom_attach_image") and rasayel_api not in ("Rasayel", "Bevatel")
@@ -1600,6 +1609,42 @@ IMAGE_MIME_TYPES = {
     ".webp": "image/webp",
 }
 MAX_IMAGE_SIZE = 5 * 1024 * 1024  # WhatsApp image limit: 5 MB
+
+
+@frappe.whitelist()
+def has_whatsapp_image_notification(doctype: str):
+    """True if an enabled Whatsapp Saudi notification with "Attach Image" exists for doctype."""
+    return bool(
+        frappe.get_all(
+            "Notification",
+            filters={
+                "document_type": doctype,
+                "channel": DOCNAME,
+                "enabled": 1,
+                "custom_attach_image": 1,
+            },
+            limit=1,
+        )
+    )
+
+
+@frappe.whitelist()
+def mark_whatsapp_image(file_name: str):
+    """Flag an uploaded File as the image to send with WhatsApp notifications."""
+    file_doc = frappe.get_doc("File", file_name)
+    if not (file_doc.attached_to_doctype and file_doc.attached_to_name):
+        frappe.throw(_("File is not attached to a document"))
+    frappe.has_permission(
+        file_doc.attached_to_doctype, "write", file_doc.attached_to_name, throw=True
+    )
+
+    if os.path.splitext(file_doc.file_name or "")[1].lower() not in IMAGE_MIME_TYPES:
+        frappe.throw(_("Unsupported image type. Allowed: {0}").format(", ".join(IMAGE_MIME_TYPES)))
+    if (file_doc.file_size or 0) > MAX_IMAGE_SIZE:
+        frappe.throw(_("Image is larger than 5 MB"))
+
+    file_doc.db_set("custom_whatsapp_image", 1)
+    return {"status": "success"}
 
 
 @frappe.whitelist()
