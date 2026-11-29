@@ -7,7 +7,7 @@
   "doctype_or_field": "DocField",
   "field_name": "channel",
   "is_system_generated": 0,
-  "modified": "2026-11-09 10:00:00.000000",
+  "modified": "2026-11-09 10:00:00",
   "module": "Whatsapp Saudi",
   "name": "Notification-channel-options",
   "property": "options",

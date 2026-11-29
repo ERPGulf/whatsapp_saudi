@@ -782,6 +782,87 @@ class ERPGulfNotification(Notification):
                 results.append({"phone": phoneNumber, "success": False, "error": "request exception"})
         return results
 
+    def get_latest_image_attachment(self, doc):
+        """Return (file_name, content) of the latest image attached to doc, or None."""
+        files = frappe.get_all(
+            "File",
+            filters={"attached_to_doctype": doc.doctype, "attached_to_name": doc.name, "is_folder": 0},
+            fields=["name", "file_name"],
+            order_by="creation desc",
+        )
+        for f in files:
+            if os.path.splitext(f.file_name or "")[1].lower() not in IMAGE_MIME_TYPES:
+                continue
+            content = frappe.get_doc("File", f.name).get_content()
+            if isinstance(content, str):
+                content = content.encode()
+            if not content:
+                continue
+            if len(content) > MAX_IMAGE_SIZE:
+                frappe.log_error(
+                    title="WhatsApp Image Too Large",
+                    message=f"{f.file_name} on {doc.doctype} {doc.name} is larger than 5 MB, sending text only.",
+                )
+                return None
+            return f.file_name, content
+        return None
+
+    def send_whatsapp_with_image(self, doc, context, caption=True):
+        """
+        Send the latest image attached to doc via 4Whats.net sendFile, with the
+        rendered message as caption. If no image is attached, fall back to a
+        text-only message. With caption=False, only the image is sent (used
+        alongside the PDF flow) and nothing is sent when there is no image.
+        """
+        image = self.get_latest_image_attachment(doc)
+        if not image:
+            return self.send_whatsapp_without_pdf(doc, context) if caption else []
+
+        file_name, content = image
+        mime = IMAGE_MIME_TYPES[os.path.splitext(file_name)[1].lower()]
+        # nosemgrep: frappe-semgrep-rules.rules.security.frappe-ssti
+        msg = frappe.render_template(self.message, context) if caption else ""
+        doc_conf = frappe.get_doc(DOCNAME)
+        body = f"data:{mime};base64,{base64.b64encode(content).decode()}"
+
+        results = []
+        for receipt in self.get_receiver_list(doc, context):
+            phone = self.get_receiver_phone_number(receipt)
+            if not phone:
+                continue
+            payload = {
+                "instanceid": doc_conf.get("instance_id"),
+                "token": doc_conf.get("token"),
+                "phone": phone,
+                "body": body,
+                "filename": file_name,
+                "caption": msg,
+            }
+            try:
+                response = requests.post(
+                    doc_conf.get("file_url"), headers={"content-type": ERROR_MESSAGE7}, data=payload, timeout=60
+                )
+                try:
+                    response_dict = response.json()
+                except ValueError:
+                    response_dict = {}
+                if response.status_code == 200 and response_dict.get("sent") and response_dict.get("id"):
+                    log_whatsapp_success(msg or file_name, phone)
+                    results.append({"phone": phone, "success": True})
+                else:
+                    frappe.log_error(
+                        title="WhatsApp Image Send Error",
+                        message=json.dumps(
+                            {"doc": f"{doc.doctype} {doc.name}", "status_code": response.status_code, "response": response.text},
+                            indent=2,
+                        ),
+                    )
+                    results.append({"phone": phone, "success": False})
+            except requests.exceptions.RequestException:
+                frappe.log_error(title=ERROR_MESSAGE8, message=frappe.get_traceback())
+                results.append({"phone": phone, "success": False, "error": "request exception"})
+        return results
+
 
     def send_corbit_sms_message(self, doc, context):
         from whatsapp_saudi.overrides.corbit_sms import render_sms_text, send_corbit_sms_bulk
@@ -1133,7 +1214,20 @@ class ERPGulfNotification(Notification):
                         "Bevatel": self.send_bevatel_template_message,
                     }.get(rasayel_api, self.send_whatsapp_without_pdf)
 
+                # "Attach Image": send the doc's latest image attachment (4Whats.net only).
+                # Without attach_print the image carries the message as caption (falls back
+                # to text when no image); with attach_print the image is sent after the PDF.
+                send_image = self.get("custom_attach_image") and rasayel_api not in ("Rasayel", "Bevatel")
+                if send_image and not (self.attach_print and self.print_format):
+                    fn = self.send_whatsapp_with_image
+
                 frappe.enqueue(fn, queue="long", timeout=600, doc=doc, context=context)
+
+                if send_image and self.attach_print and self.print_format:
+                    frappe.enqueue(
+                        self.send_whatsapp_with_image, queue="long", timeout=600,
+                        doc=doc, context=context, caption=False,
+                    )
 
             except Exception:
                 frappe.log_error(
@@ -1499,6 +1593,98 @@ def send_whatsapp_text(message: str, phone: str):
         return {"success": False, "error": str(e)}
 
 
+IMAGE_MIME_TYPES = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+}
+MAX_IMAGE_SIZE = 5 * 1024 * 1024  # WhatsApp image limit: 5 MB
+
+
+@frappe.whitelist()
+def send_whatsapp_image(phone: str | None = None, file_url: str | None = None, caption: str | None = None):
+    """
+    Send an image via 4Whats.net (sendFile endpoint).
+
+    phone    : receiver number (05xxxxxxxx or 9665xxxxxxxx)
+    file_url : file_url of an uploaded Frappe File, e.g. "/files/photo.jpg"
+               or "/private/files/photo.png"
+    caption  : optional text shown under the image
+
+    Instead of file_url, the image can be uploaded directly in a
+    multipart/form-data request (any file field, e.g. "file").
+    """
+    try:
+        phone = normalize_phone(phone) if phone else None
+        if not phone:
+            return {"status": "error", "message": _("Phone number is required")}
+
+        uploaded = None
+        if frappe.request and frappe.request.files:
+            uploaded = next(iter(frappe.request.files.values()), None)
+
+        if uploaded:
+            file_name = uploaded.filename or "image"
+            content = uploaded.stream.read()
+        elif file_url:
+            file_docname = frappe.db.get_value("File", {"file_url": file_url}, "name")
+            if not file_docname:
+                return {"status": "error", "message": _("File not found: {0}").format(file_url)}
+            file_doc = frappe.get_doc("File", file_docname)
+            frappe.has_permission("File", "read", file_doc, throw=True)
+            file_name = file_doc.file_name or ""
+            content = file_doc.get_content()
+        else:
+            return {"status": "error", "message": _("Send file_url or upload an image file")}
+
+        ext = os.path.splitext(file_name)[1].lower()
+        mime = IMAGE_MIME_TYPES.get(ext)
+        if not mime:
+            return {"status": "error", "message": _("Unsupported image type. Allowed: {0}").format(", ".join(IMAGE_MIME_TYPES))}
+
+        if isinstance(content, str):
+            content = content.encode()
+        if not content:
+            return {"status": "error", "message": _("Image file is empty")}
+        if len(content) > MAX_IMAGE_SIZE:
+            return {"status": "error", "message": _("Image is larger than 5 MB")}
+
+        conf = frappe.get_doc(DOCNAME)
+        payload = {
+            "instanceid": conf.instance_id,
+            "token": conf.token,
+            "phone": phone,
+            "body": f"data:{mime};base64,{base64.b64encode(content).decode()}",
+            "filename": file_name,
+            "caption": caption or "",
+        }
+        response = requests.post(
+            conf.file_url, headers={"content-type": ERROR_MESSAGE7}, data=payload, timeout=60
+        )
+
+        try:
+            response_dict = response.json()
+        except ValueError:
+            response_dict = {}
+
+        if response.status_code == 200 and response_dict.get("sent") and response_dict.get("id"):
+            log_whatsapp_success(caption or file_name, phone)
+            return {"status": "success", "message": _("Image sent successfully"), "id": response_dict.get("id")}
+
+        frappe.log_error(
+            title="WhatsApp Image Send Error",
+            message=json.dumps({"status_code": response.status_code, "response": response.text}, indent=2),
+        )
+        return {"status": "error", "message": _("Failed to send image, check API access.")}
+
+    except frappe.PermissionError:
+        raise
+    except Exception as e:
+        frappe.log_error(title="WhatsApp Image Send Error", message=frappe.get_traceback())
+        return {"status": "error", "message": str(e)}
+
+
 @frappe.whitelist()
 def send_bevatel_otp_message(phone: str, otp_code: str):
     try:
@@ -1594,6 +1780,7 @@ def send_firebase_notification(title,body,client_token="",topic=""):
         frappe.response['http_status_code'] = 500
         return frappe.response
 
+
 @frappe.whitelist()
 def test_firebase_push(
     title="Test Notification",
@@ -1660,3 +1847,4 @@ Error:
             "topic": topic,
             "error": error_trace
         }
+
