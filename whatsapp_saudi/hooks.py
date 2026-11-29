@@ -255,5 +255,6 @@ override_doctype_class = {
  }
 
 app_include_js = [
-    "whatsapp_saudi/public/js/uom.js"
+    "whatsapp_saudi/public/js/uom.js",
+    "/assets/whatsapp_saudi/js/whatsapp_image_button.js"
 ]
