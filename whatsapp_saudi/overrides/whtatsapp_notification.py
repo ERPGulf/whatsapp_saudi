@@ -1638,96 +1638,65 @@ def mark_whatsapp_image(file_name: str):
         file_doc.attached_to_doctype, "write", file_doc.attached_to_name, throw=True
     )
 
+    _validate_whatsapp_image(file_doc)
+    file_doc.db_set("custom_whatsapp_image", 1)
+    return {"status": "success"}
+
+
+def _validate_whatsapp_image(file_doc):
     if os.path.splitext(file_doc.file_name or "")[1].lower() not in IMAGE_MIME_TYPES:
         frappe.throw(_("Unsupported image type. Allowed: {0}").format(", ".join(IMAGE_MIME_TYPES)))
     if (file_doc.file_size or 0) > MAX_IMAGE_SIZE:
         frappe.throw(_("Image is larger than 5 MB"))
 
+
+def _get_own_unattached_file(file_name):
+    file_doc = frappe.get_doc("File", file_name)
+    if file_doc.attached_to_doctype or file_doc.attached_to_name:
+        frappe.throw(_("File is already attached to a document"))
+    if file_doc.owner != frappe.session.user:
+        frappe.throw(_("Not permitted"), frappe.PermissionError)
+    return file_doc
+
+
+@frappe.whitelist()
+def mark_pending_whatsapp_image(file_name: str, doctype: str):
+    """
+    Flag an unattached File uploaded from an unsaved document. It is linked to
+    the document by link_pending_whatsapp_image once the document is inserted.
+    """
+    if not frappe.has_permission(doctype, "create"):
+        frappe.throw(_("Not permitted"), frappe.PermissionError)
+    file_doc = _get_own_unattached_file(file_name)
+    _validate_whatsapp_image(file_doc)
     file_doc.db_set("custom_whatsapp_image", 1)
     return {"status": "success"}
 
 
-@frappe.whitelist()
-def send_whatsapp_image(phone: str | None = None, file_url: str | None = None, caption: str | None = None):
+def link_pending_whatsapp_image(doc, method=None):
     """
-    Send an image via 4Whats.net (sendFile endpoint).
-
-    phone    : receiver number (05xxxxxxxx or 9665xxxxxxxx)
-    file_url : file_url of an uploaded Frappe File, e.g. "/files/photo.jpg"
-               or "/private/files/photo.png"
-    caption  : optional text shown under the image
-
-    Instead of file_url, the image can be uploaded directly in a
-    multipart/form-data request (any file field, e.g. "file").
+    after_insert hook (all doctypes): attach the image picked with
+    "Attach WhatsApp Image" before the first save to the new document.
+    Runs before "New" notifications are evaluated, so the image is sent with them.
     """
+    file_name = doc.get("__whatsapp_image")
+    if not file_name or not isinstance(file_name, str):
+        return
     try:
-        phone = normalize_phone(phone) if phone else None
-        if not phone:
-            return {"status": "error", "message": _("Phone number is required")}
-
-        uploaded = None
-        if frappe.request and frappe.request.files:
-            uploaded = next(iter(frappe.request.files.values()), None)
-
-        if uploaded:
-            file_name = uploaded.filename or "image"
-            content = uploaded.stream.read()
-        elif file_url:
-            file_docname = frappe.db.get_value("File", {"file_url": file_url}, "name")
-            if not file_docname:
-                return {"status": "error", "message": _("File not found: {0}").format(file_url)}
-            file_doc = frappe.get_doc("File", file_docname)
-            frappe.has_permission("File", "read", file_doc, throw=True)
-            file_name = file_doc.file_name or ""
-            content = file_doc.get_content()
-        else:
-            return {"status": "error", "message": _("Send file_url or upload an image file")}
-
-        ext = os.path.splitext(file_name)[1].lower()
-        mime = IMAGE_MIME_TYPES.get(ext)
-        if not mime:
-            return {"status": "error", "message": _("Unsupported image type. Allowed: {0}").format(", ".join(IMAGE_MIME_TYPES))}
-
-        if isinstance(content, str):
-            content = content.encode()
-        if not content:
-            return {"status": "error", "message": _("Image file is empty")}
-        if len(content) > MAX_IMAGE_SIZE:
-            return {"status": "error", "message": _("Image is larger than 5 MB")}
-
-        conf = frappe.get_doc(DOCNAME)
-        payload = {
-            "instanceid": conf.instance_id,
-            "token": conf.token,
-            "phone": phone,
-            "body": f"data:{mime};base64,{base64.b64encode(content).decode()}",
-            "filename": file_name,
-            "caption": caption or "",
-        }
-        response = requests.post(
-            conf.file_url, headers={"content-type": ERROR_MESSAGE7}, data=payload, timeout=60
+        file_doc = _get_own_unattached_file(file_name)
+        if not file_doc.custom_whatsapp_image:
+            return
+        file_doc.db_set(
+            {"attached_to_doctype": doc.doctype, "attached_to_name": doc.name},
+            update_modified=False,
         )
-
-        try:
-            response_dict = response.json()
-        except ValueError:
-            response_dict = {}
-
-        if response.status_code == 200 and response_dict.get("sent") and response_dict.get("id"):
-            log_whatsapp_success(caption or file_name, phone)
-            return {"status": "success", "message": _("Image sent successfully"), "id": response_dict.get("id")}
-
+    except Exception:
         frappe.log_error(
-            title="WhatsApp Image Send Error",
-            message=json.dumps({"status_code": response.status_code, "response": response.text}, indent=2),
+            title="WhatsApp Image Link Failed",
+            message=f"Could not link {file_name} to {doc.doctype} {doc.name}\n{frappe.get_traceback()}",
         )
-        return {"status": "error", "message": _("Failed to send image, check API access.")}
-
-    except frappe.PermissionError:
-        raise
-    except Exception as e:
-        frappe.log_error(title="WhatsApp Image Send Error", message=frappe.get_traceback())
-        return {"status": "error", "message": str(e)}
+    finally:
+        doc.delete_key("__whatsapp_image")
 
 
 @frappe.whitelist()

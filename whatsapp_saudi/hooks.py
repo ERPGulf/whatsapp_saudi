@@ -250,6 +250,12 @@ doctype_list_js = {
 
 
 
+doc_events = {
+    "*": {
+        "after_insert": "whatsapp_saudi.overrides.whtatsapp_notification.link_pending_whatsapp_image"
+    }
+}
+
 override_doctype_class = {
 	"Notification": "whatsapp_saudi.overrides.whtatsapp_notification.ERPGulfNotification"
  }
