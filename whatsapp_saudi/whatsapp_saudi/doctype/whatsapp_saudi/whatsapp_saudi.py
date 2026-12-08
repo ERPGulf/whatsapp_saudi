@@ -478,10 +478,11 @@ Error:
         }
 
 
-@frappe.whitelist(allow_guest=False)
-def get_or_update_employee_token(token=None):
+@frappe.whitelist(allow_guest=True)
+def get_or_update_employee_token(token=None,user=None):
     try:
-        user=frappe.session.user
+        if user is None:
+            user = frappe.session.user
         employee = frappe.db.get_value("Employee", {"user_id": user})
 
         if not employee:
