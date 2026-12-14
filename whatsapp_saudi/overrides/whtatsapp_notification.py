@@ -362,6 +362,189 @@ def parse_notification_message(message):
     return config
 
 
+# ─────────────────────────────────────────────
+# Respond.io
+# ─────────────────────────────────────────────
+
+RESPOND_IO_PROVIDER = "Respond.io"
+RESPOND_IO_DEFAULT_URL = "https://api.respond.io/v2"
+
+
+def _respond_io_conf():
+    """Connection settings (URL, token, channel) shared by Notifications and the test button."""
+    ws = frappe.get_single(DOCNAME)
+    token = (ws.respond_io_api_token or "").strip()
+    if token.lower().startswith("bearer "):
+        token = token[7:].strip()
+    channel_id = (ws.respond_io_channel_id or "").strip()
+    if not token or not channel_id:
+        frappe.throw(_("Respond.io API Token and Channel Id are required in Whatsapp Saudi settings"))
+    return {
+        "url": ((ws.respond_io_api_url or "").strip() or RESPOND_IO_DEFAULT_URL).rstrip("/"),
+        "token": token,
+        "channel_id": int(channel_id),
+        # Only used by the "Send Test Message" button.
+        "test_template_name": (ws.respond_io_template_name or "").strip(),
+        "test_language": (ws.respond_io_language or "").strip() or "en",
+    }
+
+
+def _respond_io_var_params(parsed):
+    """var1, var2 ... var10 (numeric order) -> body parameters."""
+    keys = [k for k in parsed if re.fullmatch(r"var\d+", k)]
+    keys.sort(key=lambda k: int(k[3:]))
+    return [{"type": "text", "text": parsed[k]} for k in keys]
+
+
+def _respond_io_button_params(parsed):
+    """
+    button1, button2 ... -> one respond.io "buttons" component with a URL button each,
+    in template order (button1 = first button).
+    e.g. button1="{{ doc.name }}" fills https://marinastore.sa/voc/new?invoice={{1}}
+    Format verified against Meta via respond.io on 2026-12-13.
+    """
+    keys = [k for k in parsed if re.fullmatch(r"button\d+", k)]
+    if not keys:
+        return []
+    keys.sort(key=lambda k: int(k[6:]))
+    return [{
+        "type": "buttons",
+        "buttons": [
+            {"type": "url", "parameters": [{"type": "text", "text": parsed[k]}]}
+            for k in keys
+        ],
+    }]
+
+
+def build_respond_io_components(
+    body_text=None, body_params=None, document_url=None, filename=None, button_components=None
+):
+    components = []
+    if document_url:
+        components.append({
+            "type": "header",
+            "parameters": [{
+                "type": "document",
+                "document": {"link": document_url, "filename": filename or "document.pdf"},
+            }],
+        })
+    if body_text or body_params:
+        body = {"type": "body"}
+        if body_text:
+            # Notification lines are single-line; allow "\n" for line breaks.
+            body["text"] = body_text.replace("\\n", "\n")
+        if body_params:
+            body["parameters"] = body_params
+        components.append(body)
+    components.extend(button_components or [])
+    return components
+
+
+def _respond_io_headers(conf):
+    return {
+        "Accept": Type,
+        "Authorization": f"Bearer {conf['token']}",
+        "Content-Type": Type,
+    }
+
+
+def _respond_io_create_contact(conf, identifier, phone_number, contact_name=None):
+    """Create the contact in respond.io (POST /contact/{identifier}). Returns True on success."""
+    first_name = (contact_name or "").strip() or f"+{phone_number}"
+    try:
+        response = requests.post(
+            f"{conf['url']}/contact/{identifier}",
+            headers=_respond_io_headers(conf),
+            json={"firstName": first_name[:100], "phone": f"+{phone_number}"},
+            timeout=30,
+        )
+    except requests.exceptions.RequestException:
+        frappe.log_error(title="Respond.io Create Contact Failed", message=frappe.get_traceback())
+        return False
+    if response.status_code in (200, 201):
+        return True
+    frappe.log_error(
+        title="Respond.io Create Contact Failed",
+        message=f"phone: +{phone_number}\nstatus: {response.status_code}\nresponse: {response.text}",
+    )
+    return False
+
+
+def send_respond_io_template(phone_number, template_name, language, components, conf=None, contact_name=None):
+    """
+    Send a WhatsApp template through respond.io:
+    POST {url}/contact/phone:+<number>/message
+    If respond.io answers 404 (contact does not exist), the contact is created
+    with contact_name and the message is sent once more.
+    Returns {"status": "success"|"failed", "phone", ...}.
+    """
+    conf = conf or _respond_io_conf()
+    phone_number = normalize_phone(phone_number)
+    if not phone_number:
+        return {"status": "failed", "phone": phone_number, "error": "Phone number is required"}
+    if not template_name:
+        return {"status": "failed", "phone": phone_number, "error": "Template name is required"}
+    if not language:
+        return {"status": "failed", "phone": phone_number, "error": "Language code is required"}
+
+    identifier = requests.utils.quote(f"phone:+{phone_number}", safe="")
+    url = f"{conf['url']}/contact/{identifier}/message"
+    payload = {
+        "channelId": conf["channel_id"],
+        "message": {
+            "type": "whatsapp_template",
+            "template": {
+                "name": template_name,
+                "languageCode": language,
+                "components": components or [],
+            },
+        },
+    }
+
+    def post_message():
+        response = requests.post(url, headers=_respond_io_headers(conf), json=payload, timeout=30)
+        try:
+            data = response.json()
+        except ValueError:
+            data = {"raw": response.text}
+        return response, data
+
+    try:
+        response, response_data = post_message()
+        if response.status_code == 404 and _respond_io_create_contact(
+            conf, identifier, phone_number, contact_name
+        ):
+            response, response_data = post_message()
+    except requests.exceptions.RequestException:
+        frappe.log_error(title="Respond.io Request Failed", message=frappe.get_traceback())
+        return {"status": "failed", "phone": phone_number, "error": "request exception"}
+
+    if response.status_code in (200, 201):
+        log_whatsapp_success(
+            response_data.get("messageId") or json.dumps(response_data), phone_number
+        )
+        return {"status": "success", "phone": phone_number, "response": response_data}
+
+    frappe.log_error(
+        title="Respond.io API Error",
+        message=json.dumps(
+            {
+                "phone": f"+{phone_number}",
+                "status_code": response.status_code,
+                "request": payload,
+                "response": response_data,
+            },
+            indent=2,
+            ensure_ascii=False,
+        ),
+    )
+    return {
+        "status": "failed",
+        "phone": phone_number,
+        "status_code": response.status_code,
+        "error": response_data.get("message") or response_data,
+    }
+
 
 class ERPGulfNotification(Notification):
     def get_receiver_list(self, doc, context):
@@ -686,6 +869,71 @@ class ERPGulfNotification(Notification):
     def send_bevatel_template_message(self, doc, context):
         return self._send_bevatel_message(doc, context, pdf_a3_url=None)
 
+    def send_respond_io_message(self, doc, context, with_pdf=False):
+        """
+        Respond.io template message. Notification message format (one per line):
+            template_name="feedback_invoice"
+            language="ar"
+            body_text="optional body text, \\n for new line"
+            var1="{{ doc.customer_name }}"      (body {{1}}; omit if the body has no variables)
+            button1="{{ doc.name }}"            (URL button {{1}}, first button)
+            var2="{{ doc.grand_total }}"
+        template_name and language come from this Notification; the API URL, token
+        and channel id come from the Respond.io tab of Whatsapp Saudi.
+        With with_pdf, the print is sent as the template's document header.
+        """
+        try:
+            conf = _respond_io_conf()
+            # nosemgrep: frappe-semgrep-rules.rules.security.frappe-ssti
+            # Audited: self.message is admin-controlled Notification configuration.
+            parsed = self.parse_message_block(frappe.render_template(self.message or "", context))
+            template_name = parsed.get("template_name") or parsed.get("message_template_id")
+            language = parsed.get("language") or parsed.get("language_code")
+            if not template_name or not language:
+                frappe.log_error(
+                    title="Respond.io Notification Config Error",
+                    message=f'Notification "{self.name}" must set template_name="..." and language="..." in its message.',
+                )
+                return {"status": "error", "message": "template_name and language are required"}
+
+            document_url = None
+            if with_pdf:
+                if doc.doctype == "Sales Invoice":
+                    document_url = embed_public_file_in_pdf(
+                        doc.name, self.print_format, letterhead=None, language="en"
+                    )
+                else:
+                    document_url = bevatel_create_pdf(doc.doctype, doc.name, self.print_format)
+                if not document_url:
+                    frappe.throw(_(ERROR_MESSAGE2))
+
+            components = build_respond_io_components(
+                body_text=parsed.get("body_text"),
+                body_params=_respond_io_var_params(parsed),
+                document_url=document_url,
+                filename=f"{doc.name}.pdf",
+                button_components=_respond_io_button_params(parsed),
+            )
+
+            results = []
+            for recipient in self.get_receiver_list(doc, context):
+                if not recipient:
+                    continue
+                results.append(
+                    send_respond_io_template(
+                        recipient, template_name, language, components, conf=conf,
+                        contact_name=doc.get("customer_name") or doc.get("customer"),
+                    )
+                )
+            frappe.db.commit()
+            return results
+        except Exception:
+            frappe.log_error(title="Failed to send Respond.io Notification", message=frappe.get_traceback())
+            return {"status": "error", "message": ERROR_MESSAGE6}
+
+    def send_respond_io_file_message(self, doc, context):
+        return self.send_respond_io_message(doc, context, with_pdf=True)
+
     @frappe.whitelist()
     def send_whatsapp_with_pdf(self, doc: object, context: dict):
         if doc.doctype == "Sales Invoice":
@@ -784,10 +1032,14 @@ class ERPGulfNotification(Notification):
 
     def get_latest_image_attachment(self, doc):
         """
-        Return (file_name, content) of the latest image added to doc through the
-        "Attach WhatsApp Image" button, or None. Other attachments are ignored.
+        Return (file_name, content) of the image to send, or None.
+
+        1. The latest image attached to this Notification record (sidebar Attach):
+           a fixed image sent to every recipient whenever the notification fires.
+        2. Otherwise the latest image added to doc through the
+           "Attach WhatsApp Image" button. Other doc attachments are ignored.
         """
-        files = frappe.get_all(
+        files = get_notification_images(self.name) or frappe.get_all(
             "File",
             filters={
                 "attached_to_doctype": doc.doctype,
@@ -1215,18 +1467,22 @@ class ERPGulfNotification(Notification):
                     fn = {
                         "Rasayel": self.rasayel_whatsapp_file_message,
                         "Bevatel": self.send_bevatel_file_template_message,
+                        RESPOND_IO_PROVIDER: self.send_respond_io_file_message,
                     }.get(rasayel_api, self.send_whatsapp_with_pdf)
                 else:
                     fn = {
                         "Rasayel": self.rasayel_whatsapp_message,
                         "Bevatel": self.send_bevatel_template_message,
+                        RESPOND_IO_PROVIDER: self.send_respond_io_message,
                     }.get(rasayel_api, self.send_whatsapp_without_pdf)
 
                 # "Attach Image": send the latest image added with the "Attach WhatsApp Image"
                 # button on the doc (4Whats.net only).
                 # Without attach_print the image carries the message as caption (falls back
                 # to text when no image); with attach_print the image is sent after the PDF.
-                send_image = self.get("custom_attach_image") and rasayel_api not in ("Rasayel", "Bevatel")
+                send_image = self.get("custom_attach_image") and rasayel_api not in (
+                    "Rasayel", "Bevatel", RESPOND_IO_PROVIDER
+                )
                 if send_image and not (self.attach_print and self.print_format):
                     fn = self.send_whatsapp_with_image
 
@@ -1441,35 +1697,88 @@ def send_bevatel_file_template_message_pdf_a3(doctype: str, docname: str, print_
     )
 
 
-def _normalize_whatsapp_result(result):
-    """Normalize any Rasayel/Bevatel/WhatsApp response to {status, message} for frontend popups."""
-    if not isinstance(result, dict):
-        return {"status": "error", "message": _("Unexpected response from API")}
-    # Already normalized
-    if result.get("status") in ("success", "error"):
-        msg = result.get("message") or (
-            _("WhatsApp message sent successfully!") if result["status"] == "success"
-            else _("Failed to send WhatsApp message")
+def _respond_io_parsed_notification(doc):
+    """
+    Render and parse the message of the enabled "Whatsapp Saudi" Notification for doc's
+    doctype (the one with template_name in its message; latest modified first).
+    """
+    notifications = frappe.get_all(
+        "Notification",
+        filters={"channel": DOCNAME, "document_type": doc.doctype, "enabled": 1},
+        fields=["name", "message"],
+        order_by="modified desc",
+    )
+    for n in notifications:
+        if "template_name" not in (n.message or "") and "message_template_id" not in (n.message or ""):
+            continue
+        notification = frappe.get_doc("Notification", n.name)
+        # nosemgrep: frappe-semgrep-rules.rules.security.frappe-ssti
+        # Audited: Notification message is admin-controlled configuration.
+        rendered = frappe.render_template(
+            notification.message, {"doc": doc, "alert": notification, "comments": None}
         )
-        return {"status": result["status"], "message": msg}
-    # success key (rasayel_whatsapp_file_message returns {"success": True, ...})
-    if result.get("success") is True:
-        return {"status": "success", "message": result.get("message", _("WhatsApp message sent successfully!"))}
-    # error key
-    if "error" in result:
-        raw = result.get("raw", "")
-        detail = ""
-        if raw:
-            try:
-                raw_dict = json.loads(raw) if isinstance(raw, str) else raw
-                errors = raw_dict.get("errors", [])
-                if errors:
-                    detail = "; ".join(e.get("message", "") for e in errors if e.get("message"))
-            except Exception:
-                pass
-        msg = detail or result.get("error") or _("Failed to send WhatsApp message")
-        return {"status": "error", "message": msg}
-    return {"status": "error", "message": _("Failed to send WhatsApp message")}
+        return ERPGulfNotification.parse_message_block(notification, rendered)
+    return {}
+
+
+def send_respond_io_invoice(docname, print_format, letterhead=None, language="en", phone=None, pdf_a3=True):
+    """
+    Sales Invoice "Send Invoice to WhatsApp" buttons via respond.io.
+    template_name / language / varN / buttonN come from the enabled "Whatsapp Saudi"
+    Notification for Sales Invoice, rendered for this invoice.
+    The invoice PDF (PDF/A-3 with ZATCA XML when pdf_a3) is sent as the document header.
+    Without phone, the customer's WhatsApp number (or the contact's mobile) is used.
+    """
+    invoice = frappe.get_doc("Sales Invoice", docname)
+    invoice.check_permission("read")
+    if invoice.docstatus == 2:
+        return {"status": "error", "message": _(ERROR_MESSAGE5)}
+
+    parsed = _respond_io_parsed_notification(invoice)
+    template_name = parsed.get("template_name") or parsed.get("message_template_id")
+    template_language = parsed.get("language") or parsed.get("language_code")
+    if not template_name or not template_language:
+        return {
+            "status": "error",
+            "message": _(
+                'No enabled Whatsapp Saudi Notification for Sales Invoice with template_name="..." '
+                'and language="..." in its message'
+            ),
+        }
+
+    if not phone:
+        phone = frappe.db.get_value("Customer", invoice.customer, "custom_whatsapp_number_") or invoice.get(
+            "contact_mobile"
+        )
+    if not phone:
+        return {"status": "error", "message": _("No WhatsApp number found for the customer")}
+
+    if pdf_a3:
+        document_url = embed_public_file_in_pdf(docname, print_format, letterhead=letterhead, language=language)
+    else:
+        document_url = bevatel_create_pdf("Sales Invoice", docname, print_format)
+    if not document_url or not isinstance(document_url, str):
+        return {"status": "error", "message": _(ERROR_MESSAGE2)}
+
+    components = build_respond_io_components(
+        body_params=_respond_io_var_params(parsed),
+        document_url=document_url,
+        filename=f"{docname}.pdf",
+        button_components=_respond_io_button_params(parsed),
+    )
+    result = send_respond_io_template(
+        phone, template_name, template_language, components,
+        contact_name=invoice.customer_name or invoice.customer,
+    )
+    frappe.db.commit()
+
+    if result.get("status") == "success":
+        return {"status": "success", "message": _("WhatsApp message sent successfully!")}
+    error = result.get("error")
+    return {
+        "status": "error",
+        "message": error if isinstance(error, str) else _("Failed to send WhatsApp message via Respond.io"),
+    }
 
 
 def _normalize_whatsapp_result(result):
@@ -1512,6 +1821,8 @@ def get_whatsapp_pdf(message: str, docname: str, doctype: str, print_format: str
         elif provider == "Bevatel":
             frappe.log_error(title="log1", message="entered")
             result = send_bevatel_file_template_message_pdf(doctype, docname, print_format)
+        elif provider == RESPOND_IO_PROVIDER:
+            result = send_respond_io_invoice(docname, print_format, pdf_a3=False)
         else:
             result = send_whatsapp_with_pdf1(message, docname, doctype, print_format)
         return _normalize_whatsapp_result(result)
@@ -1521,13 +1832,25 @@ def get_whatsapp_pdf(message: str, docname: str, doctype: str, print_format: str
 
 
 @frappe.whitelist()
-def get_whatsapp_pdf_a3(message: str, docname: str, doctype: str, print_format: str, letterhead: str | None, phone: str | None = None):
+def get_whatsapp_pdf_a3(
+    message: str,
+    docname: str,
+    doctype: str,
+    print_format: str,
+    letterhead: str | None,
+    phone: str | None = None,
+    language: str | None = None,
+):
     try:
         provider = frappe.get_doc(DOCNAME).whatsapp_provider
         if provider == "Rasayel":
             return rasayel_whatsapp_file_message_pdfa3(doctype, docname, print_format, phone)
         elif provider == "Bevatel":
             return send_bevatel_file_template_message_pdf_a3(doctype, docname, print_format, phone)
+        elif provider == RESPOND_IO_PROVIDER:
+            return send_respond_io_invoice(
+                docname, print_format, letterhead=letterhead, language=language or "en", phone=phone
+            )
         else:
             return send_whatsapp_with_pdf_a3(message, docname, doctype, print_format, letterhead, phone=phone)
     except Exception as e:
@@ -1572,21 +1895,39 @@ IMAGE_MIME_TYPES = {
 MAX_IMAGE_SIZE = 5 * 1024 * 1024  # WhatsApp image limit: 5 MB
 
 
+def get_notification_images(notification: str):
+    """Image Files attached to a Notification record, newest first."""
+    files = frappe.get_all(
+        "File",
+        filters={
+            "attached_to_doctype": "Notification",
+            "attached_to_name": notification,
+            "is_folder": 0,
+        },
+        fields=["name", "file_name"],
+        order_by="creation desc",
+    )
+    return [f for f in files if os.path.splitext(f.file_name or "")[1].lower() in IMAGE_MIME_TYPES]
+
+
 @frappe.whitelist()
 def has_whatsapp_image_notification(doctype: str):
-    """True if an enabled Whatsapp Saudi notification with "Attach Image" exists for doctype."""
-    return bool(
-        frappe.get_all(
-            "Notification",
-            filters={
-                "document_type": doctype,
-                "channel": DOCNAME,
-                "enabled": 1,
-                "custom_attach_image": 1,
-            },
-            limit=1,
-        )
+    """
+    True if an enabled Whatsapp Saudi notification with "Attach Image" exists for
+    doctype that has no image attached to the Notification itself, i.e. one that
+    needs the per-document "Attach WhatsApp Image" button.
+    """
+    notifications = frappe.get_all(
+        "Notification",
+        filters={
+            "document_type": doctype,
+            "channel": DOCNAME,
+            "enabled": 1,
+            "custom_attach_image": 1,
+        },
+        pluck="name",
     )
+    return any(not get_notification_images(name) for name in notifications)
 
 
 @frappe.whitelist()
@@ -1658,6 +1999,22 @@ def link_pending_whatsapp_image(doc, method=None):
         )
     finally:
         doc.delete_key("__whatsapp_image")
+
+
+@frappe.whitelist()
+def test_respond_io_message(phone: str, template_name: str | None = None, language: str | None = None):
+    """Send the test template from the Respond.io tab, without variables, to a test number."""
+    frappe.only_for("System Manager")
+    conf = _respond_io_conf()
+    result = send_respond_io_template(
+        phone,
+        template_name or conf["test_template_name"],
+        language or conf["test_language"],
+        [],
+        conf=conf,
+    )
+    frappe.db.commit()
+    return result
 
 
 @frappe.whitelist()

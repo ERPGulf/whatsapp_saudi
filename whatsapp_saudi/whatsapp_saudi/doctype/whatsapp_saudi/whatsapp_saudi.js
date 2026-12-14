@@ -75,6 +75,32 @@ frappe.ui.form.on("Whatsapp Saudi", {
             }
 
 
+            if (frm.doc.whatsapp_provider === "Respond.io") {
+                if (frm.is_dirty()) {
+                    frappe.msgprint(__("Please save the settings first."));
+                    return;
+                }
+                frappe.call({
+                    method: "whatsapp_saudi.overrides.whtatsapp_notification.test_respond_io_message",
+                    args: { phone: frm.doc.to_number },
+                    freeze: true,
+                    freeze_message: __("Sending via Respond.io..."),
+                    callback: function (r) {
+                        const res = r.message || {};
+                        const ok = res.status === "success";
+                        frappe.msgprint({
+                            title: ok ? __("Respond.io Sent") : __("Respond.io Failed"),
+                            indicator: ok ? "green" : "red",
+                            message: ok
+                                ? __("Message ID: {0}", [(res.response || {}).messageId || ""])
+                                : __("{0}", [JSON.stringify(res.error || res)])
+                        });
+                    }
+                });
+                return;
+            }
+
+
             if (frm.doc.whatsapp_provider === "Rasayel") {
 
                 frm.call({
@@ -158,6 +184,15 @@ function areCredentialsValid(frm) {
 
     if (frm.doc.whatsapp_provider === "Bevatel") {
         return !!frm.doc.to_number;
+    }
+
+
+    if (frm.doc.whatsapp_provider === "Respond.io") {
+        return !!(
+            frm.doc.respond_io_channel_id &&
+            frm.doc.respond_io_template_name &&
+            frm.doc.to_number
+        );
     }
 
     return false;

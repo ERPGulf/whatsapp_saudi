@@ -19,8 +19,9 @@
   - [4Whats.net](#1-4whatsnet-global-provider)
   - [Bevatel](#2-bevatel)
   - [Rasayel](#3-rasayel)
-  - [Firebase Notifications](#4-firebase-notifications)
-  - [Corbit SMS](#5-corbit-sms)
+  - [Respond.io](#4-respondio)
+  - [Firebase Notifications](#5-firebase-notifications)
+  - [Corbit SMS](#6-corbit-sms)
 - [Webhook Setup](#webhook-setup-for-incoming-messages)
 - [Template Handling](#template-handling-system)
 - [File & Document Sending](#file--document-sending)
@@ -44,7 +45,7 @@ The app overrides the standard Frappe `Notification` doctype to add **WhatsApp S
 
 | Feature | Description |
 |---|---|
-| Multi-provider support | Switch between 4Whats.net, Bevatel, and Rasayel from a single setting |
+| Multi-provider support | Switch between 4Whats.net, Bevatel, Rasayel, and Respond.io from a single setting |
 | Send PDFs & Documents | Attach Sales Invoice PDFs (standard or PDF/A-3) directly via WhatsApp |
 | Firebase Push Notifications | Send to individual device tokens or broadcast to topics (Android + iOS) |
 | Incoming message webhook | Incoming WhatsApp messages are stored in the **WhatsApp Response** doctype |
@@ -61,7 +62,7 @@ The app overrides the standard Frappe `Notification` doctype to add **WhatsApp S
 
 - ERPNext **v15** (Frappe Framework v15)
 - Python **>= 3.10**
-- An active account with at least one supported provider (4Whats.net, Bevatel, or Rasayel)
+- An active account with at least one supported provider (4Whats.net, Bevatel, Rasayel, or Respond.io)
 - *(Optional)* A Firebase project with a service-account key for push notifications
 - *(Optional)* A Corbit SMS account ([sms.corbit.sa](https://sms.corbit.sa)) with an API token and an approved sender name
 
@@ -167,7 +168,107 @@ After filling in the credentials, click **Send Test Message** to verify connecti
 
 ---
 
-### 4. Firebase Notifications
+### 4. Respond.io
+
+Sends WhatsApp **template** messages through the [respond.io API v2](https://developers.respond.io/docs/api/a748f5bfb1bb5-send-a-message). Select **Respond.io** as the **WhatsApp Provider** on the Setting tab, then fill in the **Respond.io** tab:
+
+| Field | Description |
+|---|---|
+| API URL | `https://api.respond.io/v2` (used when left empty) |
+| API Token | API key from respond.io. Sent as `Authorization: Bearer` |
+| Channel Id | ID of the WhatsApp channel in respond.io, e.g. `584748` |
+| Message Template (for testing) | Template used only by **Send Test Message** |
+| Language (for testing) | Language code used only by **Send Test Message**, e.g. `ar` or `en` |
+
+The API URL, token and channel are shared by everything that sends through Respond.io. The template name and language come from the **Notification** (see below), not from these settings.
+
+**Send Test Message** sends the test template, without variables or a header, to **To Number (for testing)**. Use a template that has no `{{1}}` variables and no document/image header for this test.
+
+**Supported:**
+- Template messages from the **Notification** doctype, with any number of body variables and URL button variables
+- PDF and PDF/A-3 (ZATCA) as the template's document header
+- The **Send Invoice to WhatsApp** / **Send Invoice to Different Number** buttons on Sales Invoice
+- Contacts that do not exist in respond.io yet are created automatically (name = customer name) and the message is sent again
+
+#### Notification setup
+
+Create a Notification with **Channel** = `Whatsapp Saudi`. Write the **Message** as one `key="value"` per line. Values are rendered with Jinja for each document:
+
+```
+template_name="feedback_invoice_erpnext"
+language="ar"
+var1="{{ doc.customer_name }}"
+var2="{{ doc.grand_total }}"
+button1="{{ doc.name }}"
+```
+
+| Key | Required | Fills |
+|---|---|---|
+| `template_name` | Yes | The approved template name, exactly as in respond.io (`message_template_id` is also accepted) |
+| `language` | Yes | The template's language code, e.g. `ar`, `en`, `en_US` |
+| `var1`, `var2`, … | Only if the body has variables | Body `{{1}}`, `{{2}}`, … in numeric order |
+| `button1`, `button2`, … | Only if a URL button has a variable | The `{{1}}` of the first, second, … URL button |
+| `body_text` | No | Optional body text; write `\n` for a new line |
+
+Tick **Attach Print** and choose a **Print Format** when the template has a **document header**: the PDF is sent as the header (Sales Invoice gets the PDF/A-3 with the ZATCA XML, other doctypes a normal PDF). Leave it unticked for templates without a header.
+
+Match the lines to the template: Meta rejects the message if a template variable has no `var`/`button` line, or if a line is sent that the template does not have.
+
+Example — template with a document header, fixed body text and a URL button `https://marinastore.sa/voc/new?invoice={{1}}`, with **Attach Print** ticked:
+
+```
+template_name="feedback_invoice_erpnext"
+language="ar"
+button1="{{ doc.name }}"
+```
+
+Payload sent to respond.io:
+
+```json
+{
+  "channelId": 584748,
+  "message": {
+    "type": "whatsapp_template",
+    "template": {
+      "name": "feedback_invoice_erpnext",
+      "languageCode": "ar",
+      "components": [
+        {"type": "header", "parameters": [{"type": "document", "document": {"link": "https://your-site/files/ACC-SINV-0001.pdf", "filename": "ACC-SINV-0001.pdf"}}]},
+        {"type": "buttons", "buttons": [{"type": "url", "parameters": [{"type": "text", "text": "ACC-SINV-0001"}]}]}
+      ]
+    }
+  }
+}
+```
+
+#### Sales Invoice buttons
+
+**WhatsApp → Send Invoice to WhatsApp** and **Send Invoice to Different Number** use the `template_name`, `language`, `var` and `button` lines of the enabled **Whatsapp Saudi** Notification for **Sales Invoice** (the most recently modified one with `template_name` in its message). The PDF/A-3 is always sent as the document header.
+
+The number used by **Send Invoice to WhatsApp**:
+1. The customer's **WhatsApp Number** (`custom_whatsapp_number_`)
+2. If empty, the invoice's **Mobile No** (`contact_mobile`)
+
+**Send Invoice to Different Number** uses the number typed in the dialog.
+
+#### Logs and troubleshooting
+
+Successful sends are recorded in **WhatsApp Saudi Success Log** with the respond.io `messageId`. Failures go to **Error Log** as *Respond.io API Error*, with the phone number, the request and the response.
+
+respond.io returns `200` as soon as it accepts a message; Meta can still reject it afterwards. Those errors show as a red mark on the message in the respond.io chat, not in ERPNext.
+
+| Error | Cause / fix |
+|---|---|
+| `401` | Wrong API token |
+| `404 Contact not found!` | The contact could not be created. See *Respond.io Create Contact Failed* in Error Log |
+| *Respond.io Notification Config Error* | The Notification message has no `template_name` or `language` |
+| Meta `#132012` header: expected DOCUMENT | The template has a document header: tick **Attach Print** |
+| Meta `#131008` button requires a parameter | Add `button1="..."` for the template's URL button |
+| Template does not exist | Template name or language code does not match respond.io exactly |
+
+---
+
+### 5. Firebase Notifications
 
 Firebase Cloud Messaging credentials are stored directly in the **Whatsapp Saudi** doctype. Enable the **Firebase Notification** toggle first, then fill in the service-account fields:
 
@@ -214,7 +315,7 @@ Use `"topic"` instead of `"token"` to broadcast to all subscribed devices:
 
 ---
 
-### 5. Corbit SMS
+### 6. Corbit SMS
 
 Corbit SMS ([api.corbit.sa](https://api.corbit.sa)) works **alongside** the selected WhatsApp provider — it does not replace it. Settings are on the **Corbit SMS** tab of the **Whatsapp Saudi** doctype. All fields except *Enable* are hidden until it is ticked.
 
@@ -344,10 +445,11 @@ Enable **Attach Print** and select a **Print Format** on any Notification config
 | 4Whats.net | Supported | Supported |
 | Rasayel | Supported | Supported |
 | Bevatel | Supported | Supported |
+| Respond.io | Supported (as template document header) | Supported (as template document header) |
 
 ### From the Sales Invoice Form
 
-A **Send via WhatsApp** button is available directly on the Sales Invoice form. It reads the customer's `custom_whatsapp_number_` field and dispatches the active provider's PDF or PDF/A-3 flow.
+A **WhatsApp** menu is available on the Sales Invoice form, with **Send Invoice to WhatsApp** and **Send Invoice to Different Number**. It reads the customer's `custom_whatsapp_number_` field (or the number typed in the dialog) and dispatches the active provider's PDF or PDF/A-3 flow. For Respond.io, see [Sales Invoice buttons](#sales-invoice-buttons).
 
 ---
 
@@ -386,9 +488,10 @@ POST /api/method/<method_path>
 | `whatsapp_saudi.overrides.whtatsapp_notification.rasayel_whatsapp_file_message_pdfa3` | Upload and send a PDF/A-3 via Rasayel |
 | `whatsapp_saudi.overrides.whtatsapp_notification.send_bevatel_file_template_message_pdf` | Send a standard PDF via Bevatel template |
 | `whatsapp_saudi.overrides.whtatsapp_notification.send_bevatel_file_template_message_pdf_a3` | Send a PDF/A-3 via Bevatel template |
+| `whatsapp_saudi.overrides.whtatsapp_notification.test_respond_io_message` | Send the Respond.io test template to a number (`phone`, optional `template_name`, `language`) (System Manager only) |
 | `whatsapp_saudi.overrides.whtatsapp_notification.send_firebase_notification` | Send a Firebase push notification by token or topic |
 | `whatsapp_saudi.overrides.whtatsapp_notification.test_firebase_push` | Test Firebase connectivity (guest-allowed) |
-| `whatsapp_saudi.overrides.whtatsapp_notification.send_otp` | Send an OTP — via Corbit SMS if *Send OTP via Corbit SMS* is ticked, otherwise via the active WhatsApp provider |
+| `whatsapp_saudi.overrides.whtatsapp_notification.send_otp` | Send an OTP — via Corbit SMS if *Send OTP via Corbit SMS* is ticked, otherwise via the active WhatsApp provider (Rasayel or Bevatel; any other provider, including Respond.io, uses 4Whats.net) |
 | `whatsapp_saudi.overrides.corbit_sms.send_sms` | Send a plain SMS via Corbit (`phone`, `message`) |
 | `whatsapp_saudi.overrides.corbit_sms.test_corbit_sms` | Send a test SMS to *To Number (for testing)* (System Manager only) |
 
