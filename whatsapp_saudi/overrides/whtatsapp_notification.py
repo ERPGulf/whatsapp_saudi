@@ -1844,7 +1844,7 @@ def get_whatsapp_pdf_a3(
     docname: str,
     doctype: str,
     print_format: str,
-    letterhead: str | None,
+    letterhead: str | None = None,
     phone: str | None = None,
     language: str | None = None,
 ):
@@ -1861,6 +1861,16 @@ def get_whatsapp_pdf_a3(
 
         elif provider == "Bevatel":
             return send_bevatel_file_template_message_pdf_a3(doctype, docname, print_format, phone)
+        elif provider == "WAWP":
+            from whatsapp_saudi.whatsapp_saudi.doctype.whatsapp_saudi.whatsapp_saudi import (
+                send_wawp_invoice_pdf
+            )
+
+            return send_wawp_invoice_pdf(
+                docname=docname,
+                phone=phone,
+                print_format=print_format
+            )
         elif provider == RESPOND_IO_PROVIDER:
             return send_respond_io_invoice(
                 docname, print_format, letterhead=letterhead, language=language or "en", phone=phone

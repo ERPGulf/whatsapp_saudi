@@ -31,6 +31,9 @@
   "inbox_id",
   "template_name",
   "language",
+  "wawp_tab",
+  "wawp_instance_id",
+  "wawp_access_token",
   "respond_io_tab",
   "respond_io_api_url",
   "respond_io_api_token",
@@ -129,7 +132,7 @@
    "fieldname": "whatsapp_provider",
    "fieldtype": "Select",
    "label": " WhatsApp Provider",
-   "options": "Whats.net\nRasayel\nBevatel\nRespond.io"
+   "options": "Whats.net\nRasayel\nBevatel\nWAWP\nRespond.io"
   },
   {
    "fieldname": "message_template_id",
@@ -314,6 +317,21 @@
    "fieldname": "testing_otp",
    "fieldtype": "Data",
    "label": "Testing Otp"
+  },
+  {
+   "fieldname": "wawp_tab",
+   "fieldtype": "Tab Break",
+   "label": "WAWP"
+  },
+  {
+   "fieldname": "wawp_instance_id",
+   "fieldtype": "Data",
+   "label": "Instance ID"
+  },
+  {
+   "fieldname": "wawp_access_token",
+   "fieldtype": "Password",
+   "label": "Access Token"
   },
   {
    "fieldname": "respond_io_tab",

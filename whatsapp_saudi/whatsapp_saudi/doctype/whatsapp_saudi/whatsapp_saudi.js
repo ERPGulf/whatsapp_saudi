@@ -199,6 +199,14 @@ function areCredentialsValid(frm) {
         return !!frm.doc.to_number;
     }
 
+    if (frm.doc.whatsapp_provider === "WAWP") {
+        return !!(
+            frm.doc.wawp_instance_id &&
+            frm.doc.wawp_access_token &&
+            frm.doc.to_number
+        );
+    }
+
 
     if (frm.doc.whatsapp_provider === "Respond.io") {
         return !!(
