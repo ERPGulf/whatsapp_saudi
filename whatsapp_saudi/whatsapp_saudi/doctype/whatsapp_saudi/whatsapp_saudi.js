@@ -189,6 +189,7 @@ function areCredentialsValid(frm) {
 
     if (frm.doc.whatsapp_provider === "Respond.io") {
         return !!(
+            frm.doc.respond_io_api_token &&
             frm.doc.respond_io_channel_id &&
             frm.doc.respond_io_template_name &&
             frm.doc.to_number

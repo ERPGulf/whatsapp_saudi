@@ -328,8 +328,9 @@
   },
   {
    "fieldname": "respond_io_api_token",
-   "fieldtype": "Small Text",
-   "label": "API Token"
+   "fieldtype": "Password",
+   "label": "API Token",
+   "length": 500
   },
   {
    "fieldname": "respond_io_channel_id",

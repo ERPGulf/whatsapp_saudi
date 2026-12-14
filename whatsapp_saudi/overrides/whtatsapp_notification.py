@@ -373,7 +373,7 @@ RESPOND_IO_DEFAULT_URL = "https://api.respond.io/v2"
 def _respond_io_conf():
     """Connection settings (URL, token, channel) shared by Notifications and the test button."""
     ws = frappe.get_single(DOCNAME)
-    token = (ws.respond_io_api_token or "").strip()
+    token = (ws.get_password("respond_io_api_token", raise_exception=False) or "").strip()
     if token.lower().startswith("bearer "):
         token = token[7:].strip()
     channel_id = (ws.respond_io_channel_id or "").strip()
@@ -1603,6 +1603,13 @@ def send_whatsapp_with_pdf1(message: str, docname: str, doctype: str, print_form
 
 @frappe.whitelist()
 def rasayel_whatsapp_message1(phone: str, message: str):
+    """API: send a Rasayel template message. System Manager only."""
+    frappe.only_for("System Manager")
+    return _rasayel_whatsapp_message1(phone, message)
+
+
+def _rasayel_whatsapp_message1(phone, message):
+    """Internal: no permission check. Also used by send_otp before login."""
     try:
         doc = frappe.get_doc(DOCNAME)
         url = doc.get("raseyel_message_api")
@@ -1860,6 +1867,13 @@ def get_whatsapp_pdf_a3(
 
 @frappe.whitelist()
 def send_whatsapp_text(message: str, phone: str):
+    """API: send a plain WhatsApp text (4Whats.net). System Manager only."""
+    frappe.only_for("System Manager")
+    return _send_whatsapp_text(message, phone)
+
+
+def _send_whatsapp_text(message, phone):
+    """Internal: no permission check. Also used by send_otp before login."""
     try:
         doc = frappe.get_doc(DOCNAME)
         phone = normalize_phone(phone)
@@ -2017,8 +2031,8 @@ def test_respond_io_message(phone: str, template_name: str | None = None, langua
     return result
 
 
-@frappe.whitelist()
 def send_bevatel_otp_message(phone: str, otp_code: str):
+    """Internal (not callable from the browser): used by send_otp before login."""
     try:
         doc = frappe.get_doc(DOCNAME)
         phone_number = normalize_phone_bavatel(phone)
@@ -2048,20 +2062,23 @@ def send_bevatel_otp_message(phone: str, otp_code: str):
         return {"status": "error", "error": str(e)}
 
 
-@frappe.whitelist()
 def send_otp(phone: str, otp_code: str):
-    """Send an OTP via WhatsApp, routing to whichever provider is configured on the Whatsapp Saudi settings."""
+    """
+    Send an OTP via WhatsApp, routing to whichever provider is configured on the Whatsapp Saudi settings.
+    Not callable from the browser: employee_app and readymix call it server-side with frappe.call
+    before the user is logged in, so it uses the internal senders without permission checks.
+    """
     doc = frappe.get_doc(DOCNAME)
     if doc.get("corbit_enabled") and doc.get("corbit_use_for_otp"):
         from whatsapp_saudi.overrides.corbit_sms import send_corbit_sms
         return send_corbit_sms(phone, build_otp_message(otp_code), allow_duplicate=True)
     provider = doc.whatsapp_provider
     if provider == "Rasayel":
-        return rasayel_whatsapp_message1(phone, otp_code)
+        return _rasayel_whatsapp_message1(phone, otp_code)
     elif provider == "Bevatel":
         return send_bevatel_otp_message(phone, otp_code)
     else:
-        return send_whatsapp_text(build_otp_message(otp_code), phone)
+        return _send_whatsapp_text(build_otp_message(otp_code), phone)
 
 
 def build_otp_message(otp_code):
@@ -2074,7 +2091,13 @@ def build_otp_message(otp_code):
 
 @frappe.whitelist(allow_guest=False)
 def send_firebase_notification(title,body,client_token="",topic=""):
+    """API: send a Firebase push. System Manager only."""
+    frappe.only_for("System Manager")
+    return _send_firebase_notification(title, body, client_token=client_token, topic=topic)
 
+
+def _send_firebase_notification(title,body,client_token="",topic=""):
+    """Internal: no permission check."""
 
     if client_token == "" and topic == "":
             return  Response(json.dumps({"message": "Please provide either client token or topic to send message to Firebase" , "message_sent": 0}), status=417, mimetype='application/json')
@@ -2120,11 +2143,12 @@ def test_firebase_push(
     client_token="",
     topic=""
 ):
+    frappe.only_for("System Manager")
     if not client_token and not topic:
         frappe.throw("Please provide either client_token or topic")
 
     try:
-        response = send_firebase_notification(
+        response = _send_firebase_notification(
             title=title,
             body=body,
             client_token=client_token,
