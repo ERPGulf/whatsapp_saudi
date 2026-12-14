@@ -146,6 +146,19 @@ frappe.ui.form.on("Whatsapp Saudi", {
 
             }
 
+            else if (frm.doc.whatsapp_provider === "WAWP") {
+
+                frm.call({
+                    method: "whatsapp_saudi.whatsapp_saudi.doctype.whatsapp_saudi.whatsapp_saudi.send_wawp_test_message",
+                    args: {
+                        phone: frm.doc.to_number
+                    },
+                    freeze: true,
+                    freeze_message: __("Sending via WAWP...")
+                });
+
+            }
+
         });
     }
 });

@@ -1850,8 +1850,15 @@ def get_whatsapp_pdf_a3(
 ):
     try:
         provider = frappe.get_doc(DOCNAME).whatsapp_provider
+
         if provider == "Rasayel":
-            return rasayel_whatsapp_file_message_pdfa3(doctype, docname, print_format, phone)
+            return rasayel_whatsapp_file_message_pdfa3(
+                doctype,
+                docname,
+                print_format,
+                phone
+            )
+
         elif provider == "Bevatel":
             return send_bevatel_file_template_message_pdf_a3(doctype, docname, print_format, phone)
         elif provider == RESPOND_IO_PROVIDER:
@@ -1859,7 +1866,14 @@ def get_whatsapp_pdf_a3(
                 docname, print_format, letterhead=letterhead, language=language or "en", phone=phone
             )
         else:
-            return send_whatsapp_with_pdf_a3(message, docname, doctype, print_format, letterhead, phone=phone)
+            return send_whatsapp_with_pdf_a3(
+                message,
+                docname,
+                doctype,
+                print_format,
+                letterhead,
+                phone=phone
+            )
     except Exception as e:
         frappe.log_error(frappe.get_traceback(), "Rasayel File Message Error")
         return {"status": "error", "message": str(e)}
