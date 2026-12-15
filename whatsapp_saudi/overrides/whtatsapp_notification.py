@@ -379,6 +379,8 @@ def _respond_io_conf():
     channel_id = (ws.respond_io_channel_id or "").strip()
     if not token or not channel_id:
         frappe.throw(_("Respond.io API Token and Channel Id are required in Whatsapp Saudi settings"))
+    if not channel_id.isdigit():
+        frappe.throw(_("Respond.io Channel Id must be a number, for example 584748"))
     return {
         "url": ((ws.respond_io_api_url or "").strip() or RESPOND_IO_DEFAULT_URL).rstrip("/"),
         "token": token,
@@ -387,6 +389,28 @@ def _respond_io_conf():
         "test_template_name": (ws.respond_io_template_name or "").strip(),
         "test_language": (ws.respond_io_language or "").strip() or "en",
     }
+
+
+def _respond_io_contact_name(doc, phone):
+    """
+    Name for a new respond.io contact: the customer name only when phone is the
+    customer's own number. For anyone else (staff by role or owner, or a number
+    typed in the dialog) return None, so the contact is named by its phone number.
+    """
+    customer = doc.get("customer")
+    if not customer:
+        return None
+    own_numbers = {
+        normalize_phone(number)
+        for number in (
+            frappe.db.get_value("Customer", customer, "custom_whatsapp_number_"),
+            doc.get("contact_mobile"),
+        )
+        if number
+    }
+    if normalize_phone(phone) in own_numbers:
+        return doc.get("customer_name") or customer
+    return None
 
 
 def _respond_io_var_params(parsed):
@@ -922,7 +946,7 @@ class ERPGulfNotification(Notification):
                 results.append(
                     send_respond_io_template(
                         recipient, template_name, language, components, conf=conf,
-                        contact_name=doc.get("customer_name") or doc.get("customer"),
+                        contact_name=_respond_io_contact_name(doc, recipient),
                     )
                 )
             frappe.db.commit()
@@ -1704,35 +1728,11 @@ def send_bevatel_file_template_message_pdf_a3(doctype: str, docname: str, print_
     )
 
 
-def _respond_io_parsed_notification(doc):
-    """
-    Render and parse the message of the enabled "Whatsapp Saudi" Notification for doc's
-    doctype (the one with template_name in its message; latest modified first).
-    """
-    notifications = frappe.get_all(
-        "Notification",
-        filters={"channel": DOCNAME, "document_type": doc.doctype, "enabled": 1},
-        fields=["name", "message"],
-        order_by="modified desc",
-    )
-    for n in notifications:
-        if "template_name" not in (n.message or "") and "message_template_id" not in (n.message or ""):
-            continue
-        notification = frappe.get_doc("Notification", n.name)
-        # nosemgrep: frappe-semgrep-rules.rules.security.frappe-ssti
-        # Audited: Notification message is admin-controlled configuration.
-        rendered = frappe.render_template(
-            notification.message, {"doc": doc, "alert": notification, "comments": None}
-        )
-        return ERPGulfNotification.parse_message_block(notification, rendered)
-    return {}
-
-
 def send_respond_io_invoice(docname, print_format, letterhead=None, language="en", phone=None, pdf_a3=True):
     """
     Sales Invoice "Send Invoice to WhatsApp" buttons via respond.io.
-    template_name / language / varN / buttonN come from the enabled "Whatsapp Saudi"
-    Notification for Sales Invoice, rendered for this invoice.
+    The template, language and optional varN / buttonN lines come from the Invoice
+    Template fields on the Respond.io tab of Whatsapp Saudi, rendered for this invoice.
     The invoice PDF (PDF/A-3 with ZATCA XML when pdf_a3) is sent as the document header.
     Without phone, the customer's WhatsApp number (or the contact's mobile) is used.
     """
@@ -1741,17 +1741,20 @@ def send_respond_io_invoice(docname, print_format, letterhead=None, language="en
     if invoice.docstatus == 2:
         return {"status": "error", "message": _(ERROR_MESSAGE5)}
 
-    parsed = _respond_io_parsed_notification(invoice)
-    template_name = parsed.get("template_name") or parsed.get("message_template_id")
-    template_language = parsed.get("language") or parsed.get("language_code")
+    ws = frappe.get_single(DOCNAME)
+    template_name = (ws.get("respond_io_invoice_template_name") or "").strip()
+    template_language = (ws.get("respond_io_invoice_language") or "").strip()
     if not template_name or not template_language:
         return {
             "status": "error",
             "message": _(
-                'No enabled Whatsapp Saudi Notification for Sales Invoice with template_name="..." '
-                'and language="..." in its message'
+                "Set Invoice Template and Invoice Template Language on the Respond.io tab of Whatsapp Saudi"
             ),
         }
+    # nosemgrep: frappe-semgrep-rules.rules.security.frappe-ssti
+    # Audited: the variables field is System Manager-only settings.
+    rendered = frappe.render_template(ws.get("respond_io_invoice_variables") or "", {"doc": invoice})
+    parsed = ERPGulfNotification.parse_message_block(None, rendered)
 
     if not phone:
         phone = frappe.db.get_value("Customer", invoice.customer, "custom_whatsapp_number_") or invoice.get(
@@ -1775,7 +1778,7 @@ def send_respond_io_invoice(docname, print_format, letterhead=None, language="en
     )
     result = send_respond_io_template(
         phone, template_name, template_language, components,
-        contact_name=invoice.customer_name or invoice.customer,
+        contact_name=_respond_io_contact_name(invoice, phone),
     )
     frappe.db.commit()
 

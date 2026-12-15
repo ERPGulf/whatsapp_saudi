@@ -179,8 +179,11 @@ Sends WhatsApp **template** messages through the [respond.io API v2](https://dev
 | Channel Id | ID of the WhatsApp channel in respond.io, e.g. `584748` |
 | Message Template (for testing) | Template used only by **Send Test Message** |
 | Language (for testing) | Language code used only by **Send Test Message**, e.g. `ar` or `en` |
+| Invoice Template | Template used by the Sales Invoice buttons (see [Sales Invoice buttons](#sales-invoice-buttons)) |
+| Invoice Template Language | Language code of the invoice template, e.g. `ar` or `en` |
+| Invoice Template Variables | Optional. `var`/`button` lines for the invoice template, same format as a Notification message |
 
-The API URL, token and channel are shared by everything that sends through Respond.io. The template name and language come from the **Notification** (see below), not from these settings.
+The API URL, token and channel are shared by everything that sends through Respond.io. For Notifications, the template name and language come from the **Notification** (see below). The Sales Invoice buttons use the Invoice Template fields.
 
 **Send Test Message** sends the test template, without variables or a header, to **To Number (for testing)**. Use a template that has no `{{1}}` variables and no document/image header for this test.
 
@@ -188,7 +191,7 @@ The API URL, token and channel are shared by everything that sends through Respo
 - Template messages from the **Notification** doctype, with any number of body variables and URL button variables
 - PDF and PDF/A-3 (ZATCA) as the template's document header
 - The **Send Invoice to WhatsApp** / **Send Invoice to Different Number** buttons on Sales Invoice
-- Contacts that do not exist in respond.io yet are created automatically (name = customer name) and the message is sent again
+- Contacts that do not exist in respond.io yet are created automatically and the message is sent again. The contact is named after the customer when the number is the customer's own (WhatsApp Number or the invoice's Mobile No); any other number, such as a staff member's, is named by its phone number
 
 #### Notification setup
 
@@ -243,7 +246,14 @@ Payload sent to respond.io:
 
 #### Sales Invoice buttons
 
-**WhatsApp → Send Invoice to WhatsApp** and **Send Invoice to Different Number** use the `template_name`, `language`, `var` and `button` lines of the enabled **Whatsapp Saudi** Notification for **Sales Invoice** (the most recently modified one with `template_name` in its message). The PDF/A-3 is always sent as the document header.
+**WhatsApp → Send Invoice to WhatsApp** and **Send Invoice to Different Number** use the **Invoice Template** and **Invoice Template Language** on the Respond.io tab. They do not read any Notification. If the template has variables, put them in **Invoice Template Variables**, one per line, rendered for the invoice:
+
+```
+var1="{{ doc.customer_name }}"
+button1="{{ doc.name }}"
+```
+
+The PDF/A-3 is always sent as the document header.
 
 The number used by **Send Invoice to WhatsApp**:
 1. The customer's **WhatsApp Number** (`custom_whatsapp_number_`)
@@ -260,6 +270,8 @@ respond.io returns `200` as soon as it accepts a message; Meta can still reject 
 | Error | Cause / fix |
 |---|---|
 | `401` | Wrong API token |
+| Respond.io Channel Id must be a number | Channel Id has spaces, letters or a channel name: enter only the numeric ID |
+| Set Invoice Template and Invoice Template Language… | Sales Invoice buttons: fill both fields on the Respond.io tab |
 | `404 Contact not found!` | The contact could not be created. See *Respond.io Create Contact Failed* in Error Log |
 | *Respond.io Notification Config Error* | The Notification message has no `template_name` or `language` |
 | Meta `#132012` header: expected DOCUMENT | The template has a document header: tick **Attach Print** |

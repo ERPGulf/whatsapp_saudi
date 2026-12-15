@@ -103,6 +103,7 @@ def get_receiver_phone_number(number):
 
 @frappe.whitelist()
 def send_wawp_test_message(phone: str):
+    frappe.only_for("System Manager")
     whatsapp_conf = frappe.get_doc("Whatsapp Saudi")
 
     instance_id = (whatsapp_conf.wawp_instance_id or "").strip()
@@ -206,6 +207,7 @@ def send_wawp_invoice_pdf(
         )
 
     invoice_doc = frappe.get_doc("Sales Invoice", docname)
+    invoice_doc.check_permission("read")
 
     if not phone:
         phone = (

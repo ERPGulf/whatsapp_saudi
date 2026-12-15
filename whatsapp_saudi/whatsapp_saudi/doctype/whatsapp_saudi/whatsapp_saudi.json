@@ -40,6 +40,9 @@
   "respond_io_channel_id",
   "respond_io_template_name",
   "respond_io_language",
+  "respond_io_invoice_template_name",
+  "respond_io_invoice_language",
+  "respond_io_invoice_variables",
   "corbit_sms_tab",
   "corbit_enabled",
   "corbit_base_url",
@@ -365,6 +368,24 @@
    "fieldname": "respond_io_language",
    "fieldtype": "Data",
    "label": "Language (for testing)"
+  },
+  {
+   "description": "Template used by the Send Invoice to WhatsApp buttons on Sales Invoice",
+   "fieldname": "respond_io_invoice_template_name",
+   "fieldtype": "Data",
+   "label": "Invoice Template"
+  },
+  {
+   "description": "Language code of the invoice template, e.g. ar or en",
+   "fieldname": "respond_io_invoice_language",
+   "fieldtype": "Data",
+   "label": "Invoice Template Language"
+  },
+  {
+   "description": "Optional. One per line, same format as a Notification message, e.g. var1=\"{{ doc.customer_name }}\" or button1=\"{{ doc.name }}\"",
+   "fieldname": "respond_io_invoice_variables",
+   "fieldtype": "Small Text",
+   "label": "Invoice Template Variables"
   }
  ],
  "index_web_pages_for_search": 1,
