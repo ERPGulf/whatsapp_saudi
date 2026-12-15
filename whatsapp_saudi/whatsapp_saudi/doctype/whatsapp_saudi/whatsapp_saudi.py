@@ -32,7 +32,7 @@ def create_pdf_base64():
 
 
 @frappe.whitelist()
-def create_pdf(allow_guest=True):
+def create_pdf():
     return create_pdf_base64()
 
 
@@ -41,6 +41,7 @@ def create_pdf(allow_guest=True):
 
 @frappe.whitelist()
 def send_message(phone: str, url: str, instance: str, token: str):
+    frappe.only_for("System Manager")
     memory_url = create_pdf()
     phone_number = get_receiver_phone_number(number=phone)
 
@@ -102,6 +103,7 @@ def get_receiver_phone_number(number):
 
 @frappe.whitelist()
 def send_wawp_test_message(phone: str):
+    frappe.only_for("System Manager")
     whatsapp_conf = frappe.get_doc("Whatsapp Saudi")
 
     instance_id = (whatsapp_conf.wawp_instance_id or "").strip()
@@ -205,6 +207,7 @@ def send_wawp_invoice_pdf(
         )
 
     invoice_doc = frappe.get_doc("Sales Invoice", docname)
+    invoice_doc.check_permission("read")
 
     if not phone:
         phone = (
@@ -558,6 +561,7 @@ def rasayel_whatsapp_file_message_pdf(docname: str):
 
 @frappe.whitelist()
 def send_bevatel_message(phone: str):
+    frappe.only_for("System Manager")
     import requests
 
     doc = frappe.get_doc("Whatsapp Saudi", frappe.form_dict.docname)
@@ -615,7 +619,13 @@ def send_bevatel_message(phone: str):
 
 @frappe.whitelist(allow_guest=False)
 def send_firebase_notification(body,client_token="",topic="",title=None):
+    """API: send a Firebase push. System Manager only."""
+    frappe.only_for("System Manager")
+    return _send_firebase_notification(body, client_token=client_token, topic=topic, title=title)
 
+
+def _send_firebase_notification(body,client_token="",topic="",title=None):
+    """Internal: no permission check."""
 
     if client_token == "" and topic == "":
             return  Response(json.dumps({"message": "Please provide either client token or topic to send message to Firebase" , "message_sent": 0}), status=417, mimetype='application/json')
@@ -681,11 +691,12 @@ def test_firebase_push(
     client_token="",
     topic=""
 ):
+    frappe.only_for("System Manager")
     if not client_token and not topic:
         frappe.throw("Please provide either client_token or topic")
 
     try:
-        response = send_firebase_notification(
+        response = _send_firebase_notification(
             title=title,
             body=body,
             client_token=client_token,

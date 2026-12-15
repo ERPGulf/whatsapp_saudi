@@ -122,7 +122,7 @@
   "columns": 0,
   "default": "0",
   "depends_on": "eval:doc.channel=='Whatsapp Saudi'",
-  "description": "Adds an \"Attach WhatsApp Image\" button on the selected document type. The latest image added with that button (jpg, png, webp) is sent with the message. If no image was added with the button, only the message is sent. Works with the 4Whats.net provider.",
+  "description": "Send an image (jpg, png, webp, max 5 MB) with the message; the message becomes the caption. Works with the 4Whats.net provider. To send the same image every time, attach it to this Notification (sidebar Attach). Otherwise an \"Attach WhatsApp Image\" button is added on the selected document type and the latest image added with it is sent. If there is no image, only the message is sent.",
   "docstatus": 0,
   "doctype": "Custom Field",
   "dt": "Notification",

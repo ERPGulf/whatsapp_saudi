@@ -171,7 +171,8 @@ def render_sms_text(template, context):
 
 @frappe.whitelist()
 def send_sms(phone: str, message: str):
-    """API: send a plain SMS via Corbit."""
+    """API: send a plain SMS via Corbit. System Manager only."""
+    frappe.only_for("System Manager")
     return send_corbit_sms(phone, message)
 
 

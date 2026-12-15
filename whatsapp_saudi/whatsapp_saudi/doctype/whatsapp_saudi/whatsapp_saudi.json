@@ -1,7 +1,7 @@
 {
  "actions": [],
  "allow_rename": 1,
- "creation": "2023-11-01 08:20:14.999546",
+ "creation": "2026-12-09 16:54:36.150837",
  "default_view": "List",
  "doctype": "DocType",
  "editable_grid": 1,
@@ -34,6 +34,15 @@
   "wawp_tab",
   "wawp_instance_id",
   "wawp_access_token",
+  "respond_io_tab",
+  "respond_io_api_url",
+  "respond_io_api_token",
+  "respond_io_channel_id",
+  "respond_io_template_name",
+  "respond_io_language",
+  "respond_io_invoice_template_name",
+  "respond_io_invoice_language",
+  "respond_io_invoice_variables",
   "corbit_sms_tab",
   "corbit_enabled",
   "corbit_base_url",
@@ -126,7 +135,7 @@
    "fieldname": "whatsapp_provider",
    "fieldtype": "Select",
    "label": " WhatsApp Provider",
-   "options": "Whats.net\nRasayel\nBevatel\nWAWP"
+   "options": "Whats.net\nRasayel\nBevatel\nWAWP\nRespond.io"
   },
   {
    "fieldname": "message_template_id",
@@ -326,12 +335,63 @@
    "fieldname": "wawp_access_token",
    "fieldtype": "Password",
    "label": "Access Token"
+  },
+  {
+   "fieldname": "respond_io_tab",
+   "fieldtype": "Tab Break",
+   "label": "Respond.io"
+  },
+  {
+   "default": "https://api.respond.io/v2",
+   "fieldname": "respond_io_api_url",
+   "fieldtype": "Data",
+   "label": "API URL"
+  },
+  {
+   "fieldname": "respond_io_api_token",
+   "fieldtype": "Password",
+   "label": "API Token",
+   "length": 500
+  },
+  {
+   "fieldname": "respond_io_channel_id",
+   "fieldtype": "Data",
+   "label": "Channel Id"
+  },
+  {
+   "fieldname": "respond_io_template_name",
+   "fieldtype": "Data",
+   "label": "Message Template (for testing)"
+  },
+  {
+   "default": "en",
+   "fieldname": "respond_io_language",
+   "fieldtype": "Data",
+   "label": "Language (for testing)"
+  },
+  {
+   "description": "Template used by the Send Invoice to WhatsApp buttons on Sales Invoice",
+   "fieldname": "respond_io_invoice_template_name",
+   "fieldtype": "Data",
+   "label": "Invoice Template"
+  },
+  {
+   "description": "Language code of the invoice template, e.g. ar or en",
+   "fieldname": "respond_io_invoice_language",
+   "fieldtype": "Data",
+   "label": "Invoice Template Language"
+  },
+  {
+   "description": "Optional. One per line, same format as a Notification message, e.g. var1=\"{{ doc.customer_name }}\" or button1=\"{{ doc.name }}\"",
+   "fieldname": "respond_io_invoice_variables",
+   "fieldtype": "Small Text",
+   "label": "Invoice Template Variables"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-09 16:55:42.303750",
+ "modified": "2026-12-14 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Whatsapp Saudi",
  "name": "Whatsapp Saudi",
