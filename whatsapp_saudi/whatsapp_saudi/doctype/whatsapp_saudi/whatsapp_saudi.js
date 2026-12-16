@@ -91,9 +91,7 @@ frappe.ui.form.on("Whatsapp Saudi", {
                         frappe.msgprint({
                             title: ok ? __("Respond.io Sent") : __("Respond.io Failed"),
                             indicator: ok ? "green" : "red",
-                            message: ok
-                                ? __("Message ID: {0}", [(res.response || {}).messageId || ""])
-                                : __("{0}", [JSON.stringify(res.error || res)])
+                            message: res.message || JSON.stringify(res)
                         });
                     }
                 });
@@ -212,7 +210,8 @@ function areCredentialsValid(frm) {
         return !!(
             frm.doc.respond_io_api_token &&
             frm.doc.respond_io_channel_id &&
-            frm.doc.respond_io_template_name &&
+            frm.doc.respond_io_invoice_template_name &&
+            frm.doc.respond_io_invoice_language &&
             frm.doc.to_number
         );
     }
