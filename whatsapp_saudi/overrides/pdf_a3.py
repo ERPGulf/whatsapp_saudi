@@ -195,7 +195,7 @@ def embed_file_in_pdf(invoice_name: str, print_format: str, letterhead: str | No
         cleared_xml_file_name = "Cleared xml file " + invoice_name + ".xml"
         reported_xml_file_name = "Reported xml file " + invoice_name + ".xml"
 
-        for _ in range(15):
+        for _attempt in range(15):
             attachments = frappe.get_all(
                 "File",
                 filters={"attached_to_name": invoice_name},
@@ -391,7 +391,7 @@ def embed_public_file_in_pdf(invoice_name: str, print_format: str, letterhead: s
         cleared_xml_file_name = "Cleared xml file " + invoice_name + ".xml"
         reported_xml_file_name = "Reported xml file " + invoice_name + ".xml"
 
-        for _ in range(15):
+        for _attempt in range(15):
             attachments = frappe.get_all(
                 "File",
                 filters={"attached_to_name": invoice_name},
@@ -460,6 +460,10 @@ def embed_public_file_in_pdf(invoice_name: str, print_format: str, letterhead: s
     except IOError as e:
         frappe.log_error(frappe.get_traceback(), "IO Error")
         frappe.throw(_("I/O error: {0}").format(str(e)))
+
+    except frappe.ValidationError:
+        # Messages raised above with frappe.throw (e.g. no XML file) reach the user as they are.
+        raise
 
     except Exception:
         frappe.log_error(frappe.get_traceback(), "Embed PDF Error")

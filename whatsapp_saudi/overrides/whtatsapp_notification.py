@@ -385,9 +385,6 @@ def _respond_io_conf():
         "url": ((ws.respond_io_api_url or "").strip() or RESPOND_IO_DEFAULT_URL).rstrip("/"),
         "token": token,
         "channel_id": int(channel_id),
-        # Only used by the "Send Test Message" button.
-        "test_template_name": (ws.respond_io_template_name or "").strip(),
-        "test_language": (ws.respond_io_language or "").strip() or "en",
     }
 
 
@@ -2043,18 +2040,24 @@ def link_pending_whatsapp_image(doc, method=None):
 
 
 @frappe.whitelist()
-def test_respond_io_message(phone: str, template_name: str | None = None, language: str | None = None):
-    """Send the test template from the Respond.io tab, without variables, to a test number."""
+def test_respond_io_message(phone: str):
+    """
+    "Send Test Message" button for Respond.io: sends the Invoice Template from the
+    Respond.io tab, with its variables and PDF header, built from the latest
+    submitted Sales Invoice, to the test number.
+    """
     frappe.only_for("System Manager")
-    conf = _respond_io_conf()
-    result = send_respond_io_template(
-        phone,
-        template_name or conf["test_template_name"],
-        language or conf["test_language"],
-        [],
-        conf=conf,
+    if not (phone or "").strip():
+        return {"status": "error", "message": _("Set To Number (for testing) first")}
+    docname = frappe.db.get_value(
+        "Sales Invoice", {"docstatus": 1}, "name", order_by="creation desc"
     )
-    frappe.db.commit()
+    if not docname:
+        return {"status": "error", "message": _("Submit at least one Sales Invoice to send a test")}
+    print_format = frappe.get_meta("Sales Invoice").default_print_format or "Standard"
+    result = send_respond_io_invoice(docname, print_format, phone=phone.strip(), pdf_a3=False)
+    if result.get("status") == "success":
+        result["message"] = _("Test sent using Sales Invoice {0}").format(docname)
     return result
 
 

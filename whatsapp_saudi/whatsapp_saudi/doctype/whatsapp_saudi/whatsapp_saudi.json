@@ -38,8 +38,6 @@
   "respond_io_api_url",
   "respond_io_api_token",
   "respond_io_channel_id",
-  "respond_io_template_name",
-  "respond_io_language",
   "respond_io_invoice_template_name",
   "respond_io_invoice_language",
   "respond_io_invoice_variables",
@@ -359,17 +357,6 @@
    "label": "Channel Id"
   },
   {
-   "fieldname": "respond_io_template_name",
-   "fieldtype": "Data",
-   "label": "Message Template (for testing)"
-  },
-  {
-   "default": "en",
-   "fieldname": "respond_io_language",
-   "fieldtype": "Data",
-   "label": "Language (for testing)"
-  },
-  {
    "description": "Template used by the Send Invoice to WhatsApp buttons on Sales Invoice",
    "fieldname": "respond_io_invoice_template_name",
    "fieldtype": "Data",
@@ -391,7 +378,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-14 12:00:00.000000",
+ "modified": "2026-12-16 09:09:35.978550",
  "modified_by": "Administrator",
  "module": "Whatsapp Saudi",
  "name": "Whatsapp Saudi",
