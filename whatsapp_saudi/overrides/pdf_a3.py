@@ -20,6 +20,22 @@ TITTLE = "Message successfully sent"
 ERROR1 = "Bevatel WhatsApp Send Failed"
 ERROR2 = "Failed to generate PDF/A-3 file"
 
+def get_invoice_whatsapp_number(invoice):
+    """
+    WhatsApp number for a document, first one set of:
+    1. the Customer's WhatsApp Number (custom_whatsapp_number_), only on sites that have the field
+    2. the Mobile No of its Contact Person
+    3. its Contact Mobile
+    Returns None when none is set.
+    """
+    phone = None
+    if invoice.get("customer") and frappe.get_meta("Customer").has_field("custom_whatsapp_number_"):
+        phone = frappe.db.get_value("Customer", invoice.get("customer"), "custom_whatsapp_number_")
+    if not (phone or "").strip() and invoice.get("contact_person"):
+        phone = frappe.db.get_value("Contact", invoice.get("contact_person"), "mobile_no")
+    return (phone or "").strip() or (invoice.get("contact_mobile") or "").strip() or None
+
+
 def normalize_phone_bavatel(number):
     phone_number = (number or "").replace("-", "").replace(" ", "")
     if phone_number.startswith("+"):
@@ -296,9 +312,7 @@ def send_whatsapp_with_pdf_a3(message: str, docname: str,doctype: str, print_for
         token = whatsapp_config.get("token")
 
         if not phone:
-            customer = sales_invoice.get("customer")
-            customer_doc = frappe.get_doc("Customer", customer)
-            phone = customer_doc.get("custom_whatsapp_number_")
+            phone = get_invoice_whatsapp_number(sales_invoice)
 
         if not phone:
             # FIX 3: Wrapped user-facing string in _()
@@ -485,7 +499,7 @@ def _send_bevatel_whatsapp(doc, doctype, pdf_url, phone: str | None = None):
         inbox_id = ws_doc.inbox_id
 
         if not phone:
-            phone = frappe.db.get_value("Contact", doc.contact_person, "mobile_no")
+            phone = get_invoice_whatsapp_number(doc)
         if not phone:
             # FIX 3: Wrapped user-facing string in _()
             frappe.throw(_("Customer phone number not found"))

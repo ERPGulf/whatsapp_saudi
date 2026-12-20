@@ -9,6 +9,7 @@ import re
 import base64
 from frappe.utils import now, get_url
 import os
+import time
 from whatsapp_saudi.overrides.pdf_a3 import (
     embed_file_in_pdf,
     send_whatsapp_with_pdf_a3,
@@ -16,6 +17,7 @@ from whatsapp_saudi.overrides.pdf_a3 import (
     bevatel_create_pdf,
     _send_bevatel_whatsapp,
     normalize_phone_bavatel,
+    get_invoice_whatsapp_number,
 )
 from frappe.core.doctype.role.role import get_info_based_on_role, get_user_info
 from frappe.utils.jinja import render_template
@@ -212,11 +214,14 @@ def _upload_file_to_rasayel(memory_url, docname, token, url):
         return {"error": str(e)}
 
 
-def _rasayel_send_file_message(blob_id, channel_id, file_template_id, token, url, phone_number, docname):
+def _rasayel_send_file_message(
+    blob_id, channel_id, file_template_id, token, url, phone_number, docname, extra_components=None
+):
     """
     Shared GraphQL send logic for both PDF and PDF/A-3 Rasayel flows.
     Builds the mutation payload, posts it, extracts conversation_id,
     logs success and closes the conversation.
+    extra_components (BODY / BUTTONS) are sent after the document header.
     """
     payload = json.dumps({
         "query": """
@@ -234,7 +239,8 @@ def _rasayel_send_file_message(blob_id, channel_id, file_template_id, token, url
                     {
                         "type": "HEADER",
                         "parameters": [{"type": "DOCUMENT", "blobOrAttachmentId": blob_id}],
-                    }
+                    },
+                    *(extra_components or []),
                 ],
                 "messageTemplateId": file_template_id,
             }
@@ -292,9 +298,14 @@ def _rasayel_resolve_and_send(upload_fn, doctype, docname, print_format, phone: 
         frappe.throw(_(ERROR_MESSAGE5))
 
     if not phone:
-        phone = frappe.get_doc("Customer", sales_invoice.customer).get("custom_whatsapp_number_")
+        phone = get_invoice_whatsapp_number(sales_invoice)
     if not phone:
         return {"status": "error", "message": "No WhatsApp number found for the customer"}
+
+    # nosemgrep: frappe-semgrep-rules.rules.security.frappe-ssti
+    # Audited: rasayel_invoice_variables is a System Manager-only settings field.
+    rendered = frappe.render_template(doc.get("rasayel_invoice_variables") or "", {"doc": sales_invoice})
+    extra_components = rasayel_extra_components(ERPGulfNotification.parse_message_block(None, rendered))
 
     return _rasayel_send_file_message(
         blob_id=blob_id,
@@ -304,6 +315,7 @@ def _rasayel_resolve_and_send(upload_fn, doctype, docname, print_format, phone: 
         url=doc.raseyel_file_api,
         phone_number=normalize_phone(phone),
         docname=docname,
+        extra_components=extra_components,
     )
 
 
@@ -368,6 +380,12 @@ def parse_notification_message(message):
 
 RESPOND_IO_PROVIDER = "Respond.io"
 RESPOND_IO_DEFAULT_URL = "https://api.respond.io/v2"
+# respond.io answers 449 ("in the queue, try again in a few minutes") while it is still
+# processing a contact, typically one just created. A 449 means nothing was sent, so a
+# re-send cannot duplicate the message.
+RESPOND_IO_CONTACT_SETTLE_SECONDS = 5  # wait after creating a contact, before sending
+RESPOND_IO_449_RETRY_DELAYS = (10,)  # in-request re-sends on 449 (seconds before each)
+RESPOND_IO_449_BACKGROUND_DELAYS = (60, 120, 180)  # then a background job: ~1, 3, 6 min
 
 
 def _respond_io_conf():
@@ -397,15 +415,8 @@ def _respond_io_contact_name(doc, phone):
     customer = doc.get("customer")
     if not customer:
         return None
-    own_numbers = {
-        normalize_phone(number)
-        for number in (
-            frappe.db.get_value("Customer", customer, "custom_whatsapp_number_"),
-            doc.get("contact_mobile"),
-        )
-        if number
-    }
-    if normalize_phone(phone) in own_numbers:
+    own_number = get_invoice_whatsapp_number(doc)
+    if own_number and normalize_phone(phone) == normalize_phone(own_number):
         return doc.get("customer_name") or customer
     return None
 
@@ -435,6 +446,42 @@ def _respond_io_button_params(parsed):
             for k in keys
         ],
     }]
+
+
+def _rasayel_var_params(parsed):
+    """var1, var2 ... (numeric order) -> Rasayel BODY parameters."""
+    keys = [k for k in parsed if re.fullmatch(r"var\d+", k)]
+    keys.sort(key=lambda k: int(k[3:]))
+    return [{"type": "TEXT", "text": parsed[k]} for k in keys]
+
+
+def _rasayel_url_buttons(values):
+    """Values in template button order -> Rasayel BUTTONS components (URL subtype)."""
+    return [
+        {
+            "type": "BUTTONS",
+            "subtype": "URL",
+            "buttonIndex": index,
+            "parameters": [{"type": "TEXT", "text": value}],
+        }
+        for index, value in enumerate(values)
+    ]
+
+
+def rasayel_extra_components(parsed):
+    """
+    BODY and BUTTONS components for a Rasayel template from a parsed message block:
+    var1, var2 ... fill the body {{1}}, {{2}} ...; button1, button2 ... fill the
+    dynamic part of the template's URL buttons in order
+    (e.g. button1="{{ doc.name }}" for https://marinastore.sa/voc/new?invoice={{1}}).
+    """
+    components = []
+    body_params = _rasayel_var_params(parsed)
+    if body_params:
+        components.append({"type": "BODY", "parameters": body_params})
+    keys = sorted((k for k in parsed if re.fullmatch(r"button\d+", k)), key=lambda k: int(k[6:]))
+    components.extend(_rasayel_url_buttons([parsed[k] for k in keys]))
+    return components
 
 
 def build_respond_io_components(
@@ -491,13 +538,21 @@ def _respond_io_create_contact(conf, identifier, phone_number, contact_name=None
     return False
 
 
-def send_respond_io_template(phone_number, template_name, language, components, conf=None, contact_name=None):
+def send_respond_io_template(
+    phone_number, template_name, language, components, conf=None, contact_name=None,
+    retry_delays=RESPOND_IO_449_RETRY_DELAYS, background_retry=True,
+    reference_doctype=None, reference_name=None,
+):
     """
     Send a WhatsApp template through respond.io:
     POST {url}/contact/phone:+<number>/message
     If respond.io answers 404 (contact does not exist), the contact is created
-    with contact_name and the message is sent once more.
-    Returns {"status": "success"|"failed", "phone", ...}.
+    with contact_name and, after RESPOND_IO_CONTACT_SETTLE_SECONDS, sent once more.
+    On 449 it is re-sent after each of retry_delays; if still 449 and background_retry,
+    a background job retries after RESPOND_IO_449_BACKGROUND_DELAYS, then gives up.
+    reference_doctype / reference_name: the document being sent; if the background
+    retries also fail, a comment is added on it.
+    Returns {"status": "success"|"queued"|"failed", "phone", ...}.
     """
     conf = conf or _respond_io_conf()
     phone_number = normalize_phone(phone_number)
@@ -535,6 +590,12 @@ def send_respond_io_template(phone_number, template_name, language, components, 
         if response.status_code == 404 and _respond_io_create_contact(
             conf, identifier, phone_number, contact_name
         ):
+            time.sleep(RESPOND_IO_CONTACT_SETTLE_SECONDS)
+            response, response_data = post_message()
+        for delay in retry_delays:
+            if response.status_code != 449:
+                break
+            time.sleep(delay)
             response, response_data = post_message()
     except requests.exceptions.RequestException:
         frappe.log_error(title="Respond.io Request Failed", message=frappe.get_traceback())
@@ -545,6 +606,29 @@ def send_respond_io_template(phone_number, template_name, language, components, 
             response_data.get("messageId") or json.dumps(response_data), phone_number
         )
         return {"status": "success", "phone": phone_number, "response": response_data}
+
+    if response.status_code == 449 and background_retry:
+        frappe.enqueue(
+            "whatsapp_saudi.overrides.whtatsapp_notification.retry_respond_io_template_449",
+            queue="long",
+            timeout=900,
+            enqueue_after_commit=True,
+            phone_number=phone_number,
+            template_name=template_name,
+            language=language,
+            components=components,
+            reference_doctype=reference_doctype,
+            reference_name=reference_name,
+        )
+        return {
+            "status": "queued",
+            "phone": phone_number,
+            "status_code": 449,
+            "message": _(
+                "Respond.io is still preparing this contact. The message will be sent "
+                "automatically within a few minutes."
+            ),
+        }
 
     frappe.log_error(
         title="Respond.io API Error",
@@ -565,6 +649,34 @@ def send_respond_io_template(phone_number, template_name, language, components, 
         "status_code": response.status_code,
         "error": response_data.get("message") or response_data,
     }
+
+
+def retry_respond_io_template_449(
+    phone_number, template_name, language, components, reference_doctype=None, reference_name=None
+):
+    """
+    Background job for a send that respond.io kept answering 449: wait, then re-send
+    after each of RESPOND_IO_449_BACKGROUND_DELAYS while it still answers 449.
+    A final failure is logged as "Respond.io API Error" by send_respond_io_template,
+    and a comment is added on the reference document so staff can see it was not sent.
+    """
+    first, *rest = RESPOND_IO_449_BACKGROUND_DELAYS
+    time.sleep(first)
+    result = send_respond_io_template(
+        phone_number, template_name, language, components,
+        retry_delays=rest, background_retry=False,
+    )
+    if result.get("status") != "success" and reference_doctype and reference_name:
+        try:
+            frappe.get_doc(reference_doctype, reference_name).add_comment(
+                "Comment",
+                _("WhatsApp not sent to +{0}: Respond.io kept returning {1} (template {2}).").format(
+                    phone_number, result.get("status_code") or result.get("error"), template_name
+                ),
+            )
+        except Exception:
+            frappe.log_error(title="Respond.io Retry Comment Failed", message=frappe.get_traceback())
+    frappe.db.commit()
 
 
 class ERPGulfNotification(Notification):
@@ -648,20 +760,17 @@ class ERPGulfNotification(Notification):
                 msg_block = frappe.render_template(self.message, context)
                 parsed = self.parse_message_block(msg_block)
                 file_template_id = int(parsed.get("message_template_id"))
-                body_params = [
-                    {"type": "TEXT", "text": parsed[key]}
-                    for key in sorted(parsed.keys()) if key.startswith("var")
-                ]
+                body_params = _rasayel_var_params(parsed)
+                has_buttons = any(re.fullmatch(r"button\d+", k) for k in parsed)
 
                 headers = {"Authorization": token, "Content-Type": Type}
                 components_normal = [
                     {
                         "type": "HEADER",
                         "parameters": [{"type": "DOCUMENT", "blobOrAttachmentId": blob_id}],
-                    }
+                    },
+                    *rasayel_extra_components(parsed),
                 ]
-                if body_params:
-                    components_normal.append({"type": "BODY", "parameters": body_params})
 
                 payload_normal = json.dumps({
                     "query": """
@@ -695,13 +804,15 @@ class ERPGulfNotification(Notification):
                     for err in response_dict.get("errors", [])
                 )
 
-                if validation_error:
+                # Older notifications put the URL button value in var1: when the template
+                # has no body variables, retry with the vars as URL button values.
+                if validation_error and body_params and not has_buttons:
                     components_buttons = [
                         {
                             "type": "HEADER",
                             "parameters": [{"type": "DOCUMENT", "blobOrAttachmentId": blob_id}],
                         },
-                        {"type": "BUTTONS", "parameters": body_params},
+                        *_rasayel_url_buttons([p["text"] for p in body_params]),
                     ]
                     payload_buttons = json.dumps({
                         "query": """
@@ -944,6 +1055,7 @@ class ERPGulfNotification(Notification):
                     send_respond_io_template(
                         recipient, template_name, language, components, conf=conf,
                         contact_name=_respond_io_contact_name(doc, recipient),
+                        reference_doctype=doc.doctype, reference_name=doc.name,
                     )
                 )
             frappe.db.commit()
@@ -1586,8 +1698,7 @@ def send_whatsapp_with_pdf1(message: str, docname: str, doctype: str, print_form
         frappe.throw(_(ERROR_MESSAGE5))
         return {"status": "error", "message": ERROR_MESSAGE5}
 
-    customer_doc = frappe.get_doc("Customer", sales_invoice.get("customer"))
-    phone = customer_doc.get("custom_whatsapp_number_")
+    phone = get_invoice_whatsapp_number(sales_invoice)
     if not phone:
         return {"status": "error", "message": "No WhatsApp number found for the customer"}
 
@@ -1754,9 +1865,7 @@ def send_respond_io_invoice(docname, print_format, letterhead=None, language="en
     parsed = ERPGulfNotification.parse_message_block(None, rendered)
 
     if not phone:
-        phone = frappe.db.get_value("Customer", invoice.customer, "custom_whatsapp_number_") or invoice.get(
-            "contact_mobile"
-        )
+        phone = get_invoice_whatsapp_number(invoice)
     if not phone:
         return {"status": "error", "message": _("No WhatsApp number found for the customer")}
 
@@ -1775,12 +1884,16 @@ def send_respond_io_invoice(docname, print_format, letterhead=None, language="en
     )
     result = send_respond_io_template(
         phone, template_name, template_language, components,
-        contact_name=_respond_io_contact_name(invoice, phone),
+        contact_name=_respond_io_contact_name(invoice, phone), retry_delays=(),
+        reference_doctype="Sales Invoice", reference_name=invoice.name,
     )
     frappe.db.commit()
 
     if result.get("status") == "success":
         return {"status": "success", "message": _("WhatsApp message sent successfully!")}
+    if result.get("status") == "queued":
+        # Shown as a (green) success popup: the send is scheduled, not failed.
+        return {"status": "success", "message": result.get("message")}
     error = result.get("error")
     return {
         "status": "error",
