@@ -22,13 +22,18 @@ ERROR2 = "Failed to generate PDF/A-3 file"
 
 def get_invoice_whatsapp_number(invoice):
     """
-    WhatsApp number for a document: the Mobile No of its Contact Person.
-    Returns None when there is no contact person or it has no mobile number.
+    WhatsApp number for a document, first one set of:
+    1. the Customer's WhatsApp Number (custom_whatsapp_number_), only on sites that have the field
+    2. the Mobile No of its Contact Person
+    3. its Contact Mobile
+    Returns None when none is set.
     """
-    if not invoice.get("contact_person"):
-        return None
-    phone = frappe.db.get_value("Contact", invoice.get("contact_person"), "mobile_no")
-    return (phone or "").strip() or None
+    phone = None
+    if invoice.get("customer") and frappe.get_meta("Customer").has_field("custom_whatsapp_number_"):
+        phone = frappe.db.get_value("Customer", invoice.get("customer"), "custom_whatsapp_number_")
+    if not (phone or "").strip() and invoice.get("contact_person"):
+        phone = frappe.db.get_value("Contact", invoice.get("contact_person"), "mobile_no")
+    return (phone or "").strip() or (invoice.get("contact_mobile") or "").strip() or None
 
 
 def normalize_phone_bavatel(number):

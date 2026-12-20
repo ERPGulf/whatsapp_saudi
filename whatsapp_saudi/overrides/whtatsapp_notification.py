@@ -541,6 +541,7 @@ def _respond_io_create_contact(conf, identifier, phone_number, contact_name=None
 def send_respond_io_template(
     phone_number, template_name, language, components, conf=None, contact_name=None,
     retry_delays=RESPOND_IO_449_RETRY_DELAYS, background_retry=True,
+    reference_doctype=None, reference_name=None,
 ):
     """
     Send a WhatsApp template through respond.io:
@@ -549,6 +550,8 @@ def send_respond_io_template(
     with contact_name and, after RESPOND_IO_CONTACT_SETTLE_SECONDS, sent once more.
     On 449 it is re-sent after each of retry_delays; if still 449 and background_retry,
     a background job retries after RESPOND_IO_449_BACKGROUND_DELAYS, then gives up.
+    reference_doctype / reference_name: the document being sent; if the background
+    retries also fail, a comment is added on it.
     Returns {"status": "success"|"queued"|"failed", "phone", ...}.
     """
     conf = conf or _respond_io_conf()
@@ -614,6 +617,8 @@ def send_respond_io_template(
             template_name=template_name,
             language=language,
             components=components,
+            reference_doctype=reference_doctype,
+            reference_name=reference_name,
         )
         return {
             "status": "queued",
@@ -646,18 +651,31 @@ def send_respond_io_template(
     }
 
 
-def retry_respond_io_template_449(phone_number, template_name, language, components):
+def retry_respond_io_template_449(
+    phone_number, template_name, language, components, reference_doctype=None, reference_name=None
+):
     """
     Background job for a send that respond.io kept answering 449: wait, then re-send
     after each of RESPOND_IO_449_BACKGROUND_DELAYS while it still answers 449.
-    A final failure is logged as "Respond.io API Error" by send_respond_io_template.
+    A final failure is logged as "Respond.io API Error" by send_respond_io_template,
+    and a comment is added on the reference document so staff can see it was not sent.
     """
     first, *rest = RESPOND_IO_449_BACKGROUND_DELAYS
     time.sleep(first)
-    send_respond_io_template(
+    result = send_respond_io_template(
         phone_number, template_name, language, components,
         retry_delays=rest, background_retry=False,
     )
+    if result.get("status") != "success" and reference_doctype and reference_name:
+        try:
+            frappe.get_doc(reference_doctype, reference_name).add_comment(
+                "Comment",
+                _("WhatsApp not sent to +{0}: Respond.io kept returning {1} (template {2}).").format(
+                    phone_number, result.get("status_code") or result.get("error"), template_name
+                ),
+            )
+        except Exception:
+            frappe.log_error(title="Respond.io Retry Comment Failed", message=frappe.get_traceback())
     frappe.db.commit()
 
 
@@ -1037,6 +1055,7 @@ class ERPGulfNotification(Notification):
                     send_respond_io_template(
                         recipient, template_name, language, components, conf=conf,
                         contact_name=_respond_io_contact_name(doc, recipient),
+                        reference_doctype=doc.doctype, reference_name=doc.name,
                     )
                 )
             frappe.db.commit()
@@ -1865,7 +1884,8 @@ def send_respond_io_invoice(docname, print_format, letterhead=None, language="en
     )
     result = send_respond_io_template(
         phone, template_name, template_language, components,
-        contact_name=_respond_io_contact_name(invoice, phone),
+        contact_name=_respond_io_contact_name(invoice, phone), retry_delays=(),
+        reference_doctype="Sales Invoice", reference_name=invoice.name,
     )
     frappe.db.commit()
 
