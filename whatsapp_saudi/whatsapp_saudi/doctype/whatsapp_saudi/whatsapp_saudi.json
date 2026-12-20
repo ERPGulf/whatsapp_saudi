@@ -24,6 +24,7 @@
   "raseyel_authorization_token",
   "raseyel_message_api",
   "channel_id",
+  "rasayel_invoice_variables",
   "bevatel_tab",
   "account_id",
   "access_token",
@@ -123,6 +124,12 @@
    "fieldname": "channel_id",
    "fieldtype": "Data",
    "label": "Channel Id"
+  },
+  {
+   "description": "Optional. Used by the Send Invoice to WhatsApp button. One per line, same format as a Notification message, e.g. var1=\"{{ doc.customer_name }}\" or button1=\"{{ doc.name }}\" for a template with a URL button",
+   "fieldname": "rasayel_invoice_variables",
+   "fieldtype": "Small Text",
+   "label": "Invoice Template Variables"
   },
   {
    "fieldname": "column_break_mvtd",
@@ -378,7 +385,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-16 09:09:35.978550",
+ "modified": "2026-12-20 14:10:13.819454",
  "modified_by": "Administrator",
  "module": "Whatsapp Saudi",
  "name": "Whatsapp Saudi",
