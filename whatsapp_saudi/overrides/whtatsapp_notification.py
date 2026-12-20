@@ -415,15 +415,8 @@ def _respond_io_contact_name(doc, phone):
     customer = doc.get("customer")
     if not customer:
         return None
-    own_numbers = {
-        normalize_phone(number)
-        for number in (
-            frappe.db.get_value("Customer", customer, "custom_whatsapp_number_"),
-            doc.get("contact_mobile"),
-        )
-        if number
-    }
-    if normalize_phone(phone) in own_numbers:
+    own_number = get_invoice_whatsapp_number(doc)
+    if own_number and normalize_phone(phone) == normalize_phone(own_number):
         return doc.get("customer_name") or customer
     return None
 
