@@ -219,6 +219,8 @@ app_license = "mit"
 # auth_hooks = [
 #	"whatsapp_saudi.auth.validate"
 # ]
+extend_bootinfo = "whatsapp_saudi.boot.extend_bootinfo"
+
 fixtures = [
     {
         "dt": "Property Setter",

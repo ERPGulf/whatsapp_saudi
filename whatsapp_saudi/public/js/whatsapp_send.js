@@ -70,6 +70,8 @@ function generateAndSendPDF(frm, title, method) {
 frappe.ui.form.on("Sales Invoice", {
     refresh(frm) {
 
+        if (frappe.boot.whatsapp_saudi_disabled) return;
+
         // Add buttons to MENU
         frm.page.add_menu_item(__('Send Pdf through WhatsApp'), function () {
             generateAndSendPDF(frm, 'Send PDF via WhatsApp',
