@@ -1,409 +1,409 @@
 {
- "actions": [],
- "allow_rename": 1,
- "creation": "2026-12-09 16:54:36.150837",
- "default_view": "List",
- "doctype": "DocType",
- "editable_grid": 1,
- "engine": "InnoDB",
- "field_order": [
-  "tab_4_tab",
-  "to_number",
-  "whatsapp_provider",
-  "whatsnet_tab",
-  "file_url",
-  "message_url",
-  "token",
-  "instance_id",
-  "from_number",
-  "column_break_mvtd",
-  "rasayel_tab",
-  "file_upload",
-  "raseyel_file_api",
-  "message_template_id",
-  "raseyel_authorization_token",
-  "raseyel_message_api",
-  "channel_id",
-  "rasayel_invoice_variables",
-  "bevatel_tab",
-  "account_id",
-  "access_token",
-  "bavatel_file_url",
-  "inbox_id",
-  "template_name",
-  "language",
-  "wawp_tab",
-  "wawp_instance_id",
-  "wawp_access_token",
-  "respond_io_tab",
-  "respond_io_api_url",
-  "respond_io_api_token",
-  "respond_io_channel_id",
-  "respond_io_invoice_template_name",
-  "respond_io_invoice_language",
-  "respond_io_invoice_variables",
-  "corbit_sms_tab",
-  "corbit_enabled",
-  "corbit_base_url",
-  "corbit_api_token",
-  "corbit_sender_name",
-  "corbit_use_for_otp",
-  "fcm_tab",
-  "client_token",
-  "firebase_notification",
-  "type",
-  "project_id",
-  "private_key_id",
-  "private_key",
-  "client_email",
-  "client_id",
-  "auth_uri",
-  "token_uri",
-  "auth_provider_x509_cert_url",
-  "client_x509_cert_url",
-  "universe_domain",
-  "otp_testing_tab",
-  "testing",
-  "testing_otp"
- ],
- "fields": [
-  {
-   "default": "https://api.4whats.net/sendFile",
-   "fieldname": "file_url",
-   "fieldtype": "Data",
-   "label": "File url"
-  },
-  {
-   "fieldname": "from_number",
-   "fieldtype": "Data",
-   "hidden": 1,
-   "label": "From Number(for testing)"
-  },
-  {
-   "fieldname": "to_number",
-   "fieldtype": "Data",
-   "label": "To Number(for testing)"
-  },
-  {
-   "default": "https://api.4whats.net/sendMessage",
-   "fieldname": "message_url",
-   "fieldtype": "Data",
-   "label": "Message url "
-  },
-  {
-   "fieldname": "token",
-   "fieldtype": "Data",
-   "label": "Token"
-  },
-  {
-   "fieldname": "instance_id",
-   "fieldtype": "Data",
-   "label": "Instance id "
-  },
-  {
-   "fieldname": "raseyel_message_api",
-   "fieldtype": "Data",
-   "label": "Raseyel Message url"
-  },
-  {
-   "fieldname": "raseyel_file_api",
-   "fieldtype": "Data",
-   "label": "Raseyel File url"
-  },
-  {
-   "fieldname": "file_upload",
-   "fieldtype": "Data",
-   "label": "File Upload url"
-  },
-  {
-   "fieldname": "raseyel_authorization_token",
-   "fieldtype": "Text",
-   "label": "Raseyel Authorization Token"
-  },
-  {
-   "fieldname": "channel_id",
-   "fieldtype": "Data",
-   "label": "Channel Id"
-  },
-  {
-   "description": "Optional. Used by the Send Invoice to WhatsApp button. One per line, same format as a Notification message, e.g. var1=\"{{ doc.customer_name }}\" or button1=\"{{ doc.name }}\" for a template with a URL button",
-   "fieldname": "rasayel_invoice_variables",
-   "fieldtype": "Small Text",
-   "label": "Invoice Template Variables"
-  },
-  {
-   "fieldname": "column_break_mvtd",
-   "fieldtype": "Column Break"
-  },
-  {
-   "default": "Whats.net",
-   "fieldname": "whatsapp_provider",
-   "fieldtype": "Select",
-   "label": " WhatsApp Provider",
-   "options": "Whats.net\nRasayel\nBevatel\nWAWP\nRespond.io"
-  },
-  {
-   "fieldname": "message_template_id",
-   "fieldtype": "Data",
-   "label": "Message Template ID"
-  },
-  {
-   "fieldname": "rasayel_tab",
-   "fieldtype": "Tab Break",
-   "label": "Rasayel"
-  },
-  {
-   "fieldname": "bevatel_tab",
-   "fieldtype": "Tab Break",
-   "label": "Bevatel"
-  },
-  {
-   "fieldname": "account_id",
-   "fieldtype": "Data",
-   "label": "Account Id"
-  },
-  {
-   "fieldname": "access_token",
-   "fieldtype": "Data",
-   "label": "Access Token"
-  },
-  {
-   "fieldname": "whatsnet_tab",
-   "fieldtype": "Tab Break",
-   "label": "Whats.Net"
-  },
-  {
-   "fieldname": "bavatel_file_url",
-   "fieldtype": "Data",
-   "label": "Bavatel File URL"
-  },
-  {
-   "fieldname": "inbox_id",
-   "fieldtype": "Data",
-   "label": "Inbox Id"
-  },
-  {
-   "fieldname": "template_name",
-   "fieldtype": "Data",
-   "label": "Template Name"
-  },
-  {
-   "fieldname": "language",
-   "fieldtype": "Data",
-   "label": "Language"
-  },
-  {
-   "fieldname": "tab_4_tab",
-   "fieldtype": "Tab Break",
-   "label": "Setting"
-  },
-  {
-   "fieldname": "corbit_sms_tab",
-   "fieldtype": "Tab Break",
-   "label": "Corbit SMS"
-  },
-  {
-   "default": "0",
-   "fieldname": "corbit_enabled",
-   "fieldtype": "Check",
-   "label": "Enable Corbit SMS"
-  },
-  {
-   "default": "https://api.corbit.sa",
-   "depends_on": "eval:doc.corbit_enabled",
-   "fieldname": "corbit_base_url",
-   "fieldtype": "Data",
-   "label": "Base URL",
-   "mandatory_depends_on": "eval:doc.corbit_enabled"
-  },
-  {
-   "depends_on": "eval:doc.corbit_enabled",
-   "fieldname": "corbit_api_token",
-   "fieldtype": "Password",
-   "label": "API Token",
-   "length": 500,
-   "mandatory_depends_on": "eval:doc.corbit_enabled"
-  },
-  {
-   "depends_on": "eval:doc.corbit_enabled",
-   "description": "Sender name approved for your Corbit account",
-   "fieldname": "corbit_sender_name",
-   "fieldtype": "Data",
-   "label": "Sender Name",
-   "mandatory_depends_on": "eval:doc.corbit_enabled"
-  },
-  {
-   "default": "0",
-   "depends_on": "eval:doc.corbit_enabled",
-   "fieldname": "corbit_use_for_otp",
-   "fieldtype": "Check",
-   "label": "Send OTP via Corbit SMS"
-  },
-  {
-   "fieldname": "fcm_tab",
-   "fieldtype": "Tab Break",
-   "label": "FCM"
-  },
-  {
-   "fieldname": "client_token",
-   "fieldtype": "Data",
-   "label": "Client Token"
-  },
-  {
-   "default": "0",
-   "fieldname": "firebase_notification",
-   "fieldtype": "Check",
-   "label": "Firebase Notification"
-  },
-  {
-   "fieldname": "type",
-   "fieldtype": "Data",
-   "label": "Type"
-  },
-  {
-   "fieldname": "project_id",
-   "fieldtype": "Data",
-   "label": "Project Id"
-  },
-  {
-   "fieldname": "private_key_id",
-   "fieldtype": "Data",
-   "label": "Private Key Id"
-  },
-  {
-   "fieldname": "private_key",
-   "fieldtype": "Small Text",
-   "label": "Private Key "
-  },
-  {
-   "fieldname": "client_email",
-   "fieldtype": "Data",
-   "label": "Client Email"
-  },
-  {
-   "fieldname": "client_id",
-   "fieldtype": "Data",
-   "label": "Client Id"
-  },
-  {
-   "fieldname": "auth_uri",
-   "fieldtype": "Data",
-   "label": "Auth Uri"
-  },
-  {
-   "fieldname": "token_uri",
-   "fieldtype": "Data",
-   "label": "Token Uri "
-  },
-  {
-   "fieldname": "auth_provider_x509_cert_url",
-   "fieldtype": "Data",
-   "label": "Auth Provider x509 Cert Url"
-  },
-  {
-   "fieldname": "client_x509_cert_url",
-   "fieldtype": "Data",
-   "label": "Client x509 Cert Url"
-  },
-  {
-   "fieldname": "universe_domain",
-   "fieldtype": "Data",
-   "label": "Universe Domain"
-  },
-  {
-   "fieldname": "otp_testing_tab",
-   "fieldtype": "Tab Break",
-   "label": "Otp Testing"
-  },
-  {
-   "default": "0",
-   "fieldname": "testing",
-   "fieldtype": "Check",
-   "label": "Testing"
-  },
-  {
-   "fieldname": "testing_otp",
-   "fieldtype": "Data",
-   "label": "Testing Otp"
-  },
-  {
-   "fieldname": "wawp_tab",
-   "fieldtype": "Tab Break",
-   "label": "WAWP"
-  },
-  {
-   "fieldname": "wawp_instance_id",
-   "fieldtype": "Data",
-   "label": "Instance ID"
-  },
-  {
-   "fieldname": "wawp_access_token",
-   "fieldtype": "Password",
-   "label": "Access Token"
-  },
-  {
-   "fieldname": "respond_io_tab",
-   "fieldtype": "Tab Break",
-   "label": "Respond.io"
-  },
-  {
-   "default": "https://api.respond.io/v2",
-   "fieldname": "respond_io_api_url",
-   "fieldtype": "Data",
-   "label": "API URL"
-  },
-  {
-   "fieldname": "respond_io_api_token",
-   "fieldtype": "Password",
-   "label": "API Token",
-   "length": 500
-  },
-  {
-   "fieldname": "respond_io_channel_id",
-   "fieldtype": "Data",
-   "label": "Channel Id"
-  },
-  {
-   "description": "Template used by the Send Invoice to WhatsApp buttons on Sales Invoice",
-   "fieldname": "respond_io_invoice_template_name",
-   "fieldtype": "Data",
-   "label": "Invoice Template"
-  },
-  {
-   "description": "Language code of the invoice template, e.g. ar or en",
-   "fieldname": "respond_io_invoice_language",
-   "fieldtype": "Data",
-   "label": "Invoice Template Language"
-  },
-  {
-   "description": "Optional. One per line, same format as a Notification message, e.g. var1=\"{{ doc.customer_name }}\" or button1=\"{{ doc.name }}\"",
-   "fieldname": "respond_io_invoice_variables",
-   "fieldtype": "Small Text",
-   "label": "Invoice Template Variables"
-  }
- ],
- "index_web_pages_for_search": 1,
- "issingle": 1,
- "links": [],
- "modified": "2026-12-20 14:10:13.819454",
- "modified_by": "Administrator",
- "module": "Whatsapp Saudi",
- "name": "Whatsapp Saudi",
- "owner": "Administrator",
- "permissions": [
-  {
-   "create": 1,
-   "delete": 1,
-   "email": 1,
-   "print": 1,
-   "read": 1,
-   "role": "System Manager",
-   "share": 1,
-   "write": 1
-  }
- ],
- "row_format": "Dynamic",
- "sort_field": "modified",
- "sort_order": "DESC",
- "states": []
+    "actions": [],
+    "allow_rename": 1,
+    "creation": "2026-12-09 16:54:36.150837",
+    "default_view": "List",
+    "doctype": "DocType",
+    "editable_grid": 1,
+    "engine": "InnoDB",
+    "field_order": [
+        "tab_4_tab",
+        "to_number",
+        "whatsapp_provider",
+        "whatsnet_tab",
+        "file_url",
+        "message_url",
+        "token",
+        "instance_id",
+        "from_number",
+        "column_break_mvtd",
+        "rasayel_tab",
+        "file_upload",
+        "raseyel_file_api",
+        "message_template_id",
+        "raseyel_authorization_token",
+        "raseyel_message_api",
+        "channel_id",
+        "rasayel_invoice_variables",
+        "bevatel_tab",
+        "account_id",
+        "access_token",
+        "bavatel_file_url",
+        "inbox_id",
+        "template_name",
+        "language",
+        "wawp_tab",
+        "wawp_instance_id",
+        "wawp_access_token",
+        "respond_io_tab",
+        "respond_io_api_url",
+        "respond_io_api_token",
+        "respond_io_channel_id",
+        "respond_io_invoice_template_name",
+        "respond_io_invoice_language",
+        "respond_io_invoice_variables",
+        "corbit_sms_tab",
+        "corbit_enabled",
+        "corbit_base_url",
+        "corbit_api_token",
+        "corbit_sender_name",
+        "corbit_use_for_otp",
+        "fcm_tab",
+        "client_token",
+        "firebase_notification",
+        "type",
+        "project_id",
+        "private_key_id",
+        "private_key",
+        "client_email",
+        "client_id",
+        "auth_uri",
+        "token_uri",
+        "auth_provider_x509_cert_url",
+        "client_x509_cert_url",
+        "universe_domain",
+        "otp_testing_tab",
+        "testing",
+        "testing_otp"
+    ],
+    "fields": [
+        {
+            "default": "https://api.4whats.net/sendFile",
+            "fieldname": "file_url",
+            "fieldtype": "Data",
+            "label": "File url"
+        },
+        {
+            "fieldname": "from_number",
+            "fieldtype": "Data",
+            "hidden": 1,
+            "label": "From Number(for testing)"
+        },
+        {
+            "fieldname": "to_number",
+            "fieldtype": "Data",
+            "label": "To Number(for testing)"
+        },
+        {
+            "default": "https://api.4whats.net/sendMessage",
+            "fieldname": "message_url",
+            "fieldtype": "Data",
+            "label": "Message url "
+        },
+        {
+            "fieldname": "token",
+            "fieldtype": "Data",
+            "label": "Token"
+        },
+        {
+            "fieldname": "instance_id",
+            "fieldtype": "Data",
+            "label": "Instance id "
+        },
+        {
+            "fieldname": "raseyel_message_api",
+            "fieldtype": "Data",
+            "label": "Raseyel Message url"
+        },
+        {
+            "fieldname": "raseyel_file_api",
+            "fieldtype": "Data",
+            "label": "Raseyel File url"
+        },
+        {
+            "fieldname": "file_upload",
+            "fieldtype": "Data",
+            "label": "File Upload url"
+        },
+        {
+            "fieldname": "raseyel_authorization_token",
+            "fieldtype": "Text",
+            "label": "Raseyel Authorization Token"
+        },
+        {
+            "fieldname": "channel_id",
+            "fieldtype": "Data",
+            "label": "Channel Id"
+        },
+        {
+            "description": "Optional. Used by the Send Invoice to WhatsApp button. One per line, same format as a Notification message, e.g. var1=\"{{ doc.customer_name }}\" or button1=\"{{ doc.name }}\" for a template with a URL button",
+            "fieldname": "rasayel_invoice_variables",
+            "fieldtype": "Small Text",
+            "label": "Invoice Template Variables"
+        },
+        {
+            "fieldname": "column_break_mvtd",
+            "fieldtype": "Column Break"
+        },
+        {
+            "default": "Whats.net",
+            "fieldname": "whatsapp_provider",
+            "fieldtype": "Select",
+            "label": " WhatsApp Provider",
+            "options": "\nWhats.net\nRasayel\nBevatel\nWAWP\nRespond.io"
+        },
+        {
+            "fieldname": "message_template_id",
+            "fieldtype": "Data",
+            "label": "Message Template ID"
+        },
+        {
+            "fieldname": "rasayel_tab",
+            "fieldtype": "Tab Break",
+            "label": "Rasayel"
+        },
+        {
+            "fieldname": "bevatel_tab",
+            "fieldtype": "Tab Break",
+            "label": "Bevatel"
+        },
+        {
+            "fieldname": "account_id",
+            "fieldtype": "Data",
+            "label": "Account Id"
+        },
+        {
+            "fieldname": "access_token",
+            "fieldtype": "Data",
+            "label": "Access Token"
+        },
+        {
+            "fieldname": "whatsnet_tab",
+            "fieldtype": "Tab Break",
+            "label": "Whats.Net"
+        },
+        {
+            "fieldname": "bavatel_file_url",
+            "fieldtype": "Data",
+            "label": "Bavatel File URL"
+        },
+        {
+            "fieldname": "inbox_id",
+            "fieldtype": "Data",
+            "label": "Inbox Id"
+        },
+        {
+            "fieldname": "template_name",
+            "fieldtype": "Data",
+            "label": "Template Name"
+        },
+        {
+            "fieldname": "language",
+            "fieldtype": "Data",
+            "label": "Language"
+        },
+        {
+            "fieldname": "tab_4_tab",
+            "fieldtype": "Tab Break",
+            "label": "Setting"
+        },
+        {
+            "fieldname": "corbit_sms_tab",
+            "fieldtype": "Tab Break",
+            "label": "Corbit SMS"
+        },
+        {
+            "default": "0",
+            "fieldname": "corbit_enabled",
+            "fieldtype": "Check",
+            "label": "Enable Corbit SMS"
+        },
+        {
+            "default": "https://api.corbit.sa",
+            "depends_on": "eval:doc.corbit_enabled",
+            "fieldname": "corbit_base_url",
+            "fieldtype": "Data",
+            "label": "Base URL",
+            "mandatory_depends_on": "eval:doc.corbit_enabled"
+        },
+        {
+            "depends_on": "eval:doc.corbit_enabled",
+            "fieldname": "corbit_api_token",
+            "fieldtype": "Password",
+            "label": "API Token",
+            "length": 500,
+            "mandatory_depends_on": "eval:doc.corbit_enabled"
+        },
+        {
+            "depends_on": "eval:doc.corbit_enabled",
+            "description": "Sender name approved for your Corbit account",
+            "fieldname": "corbit_sender_name",
+            "fieldtype": "Data",
+            "label": "Sender Name",
+            "mandatory_depends_on": "eval:doc.corbit_enabled"
+        },
+        {
+            "default": "0",
+            "depends_on": "eval:doc.corbit_enabled",
+            "fieldname": "corbit_use_for_otp",
+            "fieldtype": "Check",
+            "label": "Send OTP via Corbit SMS"
+        },
+        {
+            "fieldname": "fcm_tab",
+            "fieldtype": "Tab Break",
+            "label": "FCM"
+        },
+        {
+            "fieldname": "client_token",
+            "fieldtype": "Data",
+            "label": "Client Token"
+        },
+        {
+            "default": "0",
+            "fieldname": "firebase_notification",
+            "fieldtype": "Check",
+            "label": "Firebase Notification"
+        },
+        {
+            "fieldname": "type",
+            "fieldtype": "Data",
+            "label": "Type"
+        },
+        {
+            "fieldname": "project_id",
+            "fieldtype": "Data",
+            "label": "Project Id"
+        },
+        {
+            "fieldname": "private_key_id",
+            "fieldtype": "Data",
+            "label": "Private Key Id"
+        },
+        {
+            "fieldname": "private_key",
+            "fieldtype": "Small Text",
+            "label": "Private Key "
+        },
+        {
+            "fieldname": "client_email",
+            "fieldtype": "Data",
+            "label": "Client Email"
+        },
+        {
+            "fieldname": "client_id",
+            "fieldtype": "Data",
+            "label": "Client Id"
+        },
+        {
+            "fieldname": "auth_uri",
+            "fieldtype": "Data",
+            "label": "Auth Uri"
+        },
+        {
+            "fieldname": "token_uri",
+            "fieldtype": "Data",
+            "label": "Token Uri "
+        },
+        {
+            "fieldname": "auth_provider_x509_cert_url",
+            "fieldtype": "Data",
+            "label": "Auth Provider x509 Cert Url"
+        },
+        {
+            "fieldname": "client_x509_cert_url",
+            "fieldtype": "Data",
+            "label": "Client x509 Cert Url"
+        },
+        {
+            "fieldname": "universe_domain",
+            "fieldtype": "Data",
+            "label": "Universe Domain"
+        },
+        {
+            "fieldname": "otp_testing_tab",
+            "fieldtype": "Tab Break",
+            "label": "Otp Testing"
+        },
+        {
+            "default": "0",
+            "fieldname": "testing",
+            "fieldtype": "Check",
+            "label": "Testing"
+        },
+        {
+            "fieldname": "testing_otp",
+            "fieldtype": "Data",
+            "label": "Testing Otp"
+        },
+        {
+            "fieldname": "wawp_tab",
+            "fieldtype": "Tab Break",
+            "label": "WAWP"
+        },
+        {
+            "fieldname": "wawp_instance_id",
+            "fieldtype": "Data",
+            "label": "Instance ID"
+        },
+        {
+            "fieldname": "wawp_access_token",
+            "fieldtype": "Password",
+            "label": "Access Token"
+        },
+        {
+            "fieldname": "respond_io_tab",
+            "fieldtype": "Tab Break",
+            "label": "Respond.io"
+        },
+        {
+            "default": "https://api.respond.io/v2",
+            "fieldname": "respond_io_api_url",
+            "fieldtype": "Data",
+            "label": "API URL"
+        },
+        {
+            "fieldname": "respond_io_api_token",
+            "fieldtype": "Password",
+            "label": "API Token",
+            "length": 500
+        },
+        {
+            "fieldname": "respond_io_channel_id",
+            "fieldtype": "Data",
+            "label": "Channel Id"
+        },
+        {
+            "description": "Template used by the Send Invoice to WhatsApp buttons on Sales Invoice",
+            "fieldname": "respond_io_invoice_template_name",
+            "fieldtype": "Data",
+            "label": "Invoice Template"
+        },
+        {
+            "description": "Language code of the invoice template, e.g. ar or en",
+            "fieldname": "respond_io_invoice_language",
+            "fieldtype": "Data",
+            "label": "Invoice Template Language"
+        },
+        {
+            "description": "Optional. One per line, same format as a Notification message, e.g. var1=\"{{ doc.customer_name }}\" or button1=\"{{ doc.name }}\"",
+            "fieldname": "respond_io_invoice_variables",
+            "fieldtype": "Small Text",
+            "label": "Invoice Template Variables"
+        }
+    ],
+    "index_web_pages_for_search": 1,
+    "issingle": 1,
+    "links": [],
+    "modified": "2026-12-27 18:00:00.000000",
+    "modified_by": "Administrator",
+    "module": "Whatsapp Saudi",
+    "name": "Whatsapp Saudi",
+    "owner": "Administrator",
+    "permissions": [
+        {
+            "create": 1,
+            "delete": 1,
+            "email": 1,
+            "print": 1,
+            "read": 1,
+            "role": "System Manager",
+            "share": 1,
+            "write": 1
+        }
+    ],
+    "row_format": "Dynamic",
+    "sort_field": "modified",
+    "sort_order": "DESC",
+    "states": []
 }

@@ -33,9 +33,9 @@
 			on_success(file_doc) {
 				const call = is_new
 					? frappe.xcall(METHOD_BASE + "mark_pending_whatsapp_image", {
-							file_name: file_doc.name,
-							doctype: frm.doctype,
-					  })
+						file_name: file_doc.name,
+						doctype: frm.doctype,
+					})
 					: frappe.xcall(METHOD_BASE + "mark_whatsapp_image", { file_name: file_doc.name });
 
 				call.then(() => {
@@ -69,6 +69,7 @@
 	$(document).on("form-refresh", function (e, frm) {
 		if (!frm || !frm.doctype) return;
 		if (frm.meta && frm.meta.istable) return;
+		if (frappe.boot.whatsapp_saudi_disabled) return;
 
 		const docname = frm.docname;
 		has_image_notification(frm.doctype).then((enabled) => {

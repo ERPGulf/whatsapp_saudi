@@ -78,6 +78,8 @@ function whatsapp_saudi_send_invoice_dialog(docname, with_phone) {
 
 frappe.ui.form.on('Sales Invoice', {
     refresh(frm) {
+        if (frappe.boot.whatsapp_saudi_disabled) return;
+
         frm.add_custom_button(__('Send Invoice to WhatsApp'), () => {
             whatsapp_saudi_send_invoice_dialog(frm.doc.name, false);
         }, __('WhatsApp'));
@@ -97,6 +99,8 @@ frappe.listview_settings['Sales Invoice'] = frappe.listview_settings['Sales Invo
         if (existing_onload) {
             existing_onload(listview);
         }
+
+        if (frappe.boot.whatsapp_saudi_disabled) return;
 
         listview.page.add_action_item(__('Send Invoice to WhatsApp'), () => {
             whatsapp_saudi_list_send(listview, false);
