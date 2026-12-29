@@ -99,6 +99,30 @@ frappe.ui.form.on("Whatsapp Saudi", {
             }
 
 
+            if (frm.doc.whatsapp_provider === "ArabyBot") {
+                if (frm.is_dirty()) {
+                    frappe.msgprint(__("Please save the settings first."));
+                    return;
+                }
+                frappe.call({
+                    method: "whatsapp_saudi.overrides.arabybot.test_arabybot_message",
+                    args: { phone: frm.doc.to_number },
+                    freeze: true,
+                    freeze_message: __("Sending via ArabyBot..."),
+                    callback: function (r) {
+                        const res = r.message || {};
+                        const ok = res.status === "success";
+                        frappe.msgprint({
+                            title: ok ? __("ArabyBot Sent") : __("ArabyBot Failed"),
+                            indicator: ok ? "green" : "red",
+                            message: res.message || JSON.stringify(res)
+                        });
+                    }
+                });
+                return;
+            }
+
+
             if (frm.doc.whatsapp_provider === "Rasayel") {
 
                 frm.call({
@@ -212,6 +236,15 @@ function areCredentialsValid(frm) {
             frm.doc.respond_io_channel_id &&
             frm.doc.respond_io_invoice_template_name &&
             frm.doc.respond_io_invoice_language &&
+            frm.doc.to_number
+        );
+    }
+
+    if (frm.doc.whatsapp_provider === "ArabyBot") {
+        return !!(
+            frm.doc.arabybot_api_key &&
+            frm.doc.arabybot_invoice_template_name &&
+            frm.doc.arabybot_invoice_language &&
             frm.doc.to_number
         );
     }

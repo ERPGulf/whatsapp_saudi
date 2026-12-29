@@ -19,6 +19,11 @@ from whatsapp_saudi.overrides.pdf_a3 import (
     normalize_phone_bavatel,
     get_invoice_whatsapp_number,
 )
+from whatsapp_saudi.overrides.arabybot import (
+    ARABYBOT_PROVIDER,
+    send_arabybot_invoice,
+    send_arabybot_notification,
+)
 from frappe.core.doctype.role.role import get_info_based_on_role, get_user_info
 from frappe.utils.jinja import render_template
 import firebase_admin
@@ -1067,6 +1072,19 @@ class ERPGulfNotification(Notification):
     def send_respond_io_file_message(self, doc, context):
         return self.send_respond_io_message(doc, context, with_pdf=True)
 
+    def send_arabybot_message(self, doc, context, with_pdf=False):
+        """ArabyBot template message; same Notification format as Respond.io."""
+        try:
+            results = send_arabybot_notification(self, doc, context, with_pdf=with_pdf)
+            frappe.db.commit()
+            return results
+        except Exception:
+            frappe.log_error(title="Failed to send ArabyBot Notification", message=frappe.get_traceback())
+            return {"status": "error", "message": ERROR_MESSAGE6}
+
+    def send_arabybot_file_message(self, doc, context):
+        return self.send_arabybot_message(doc, context, with_pdf=True)
+
     @frappe.whitelist()
     def send_whatsapp_with_pdf(self, doc: object, context: dict):
         if doc.doctype == "Sales Invoice":
@@ -1601,12 +1619,14 @@ class ERPGulfNotification(Notification):
                         "Rasayel": self.rasayel_whatsapp_file_message,
                         "Bevatel": self.send_bevatel_file_template_message,
                         RESPOND_IO_PROVIDER: self.send_respond_io_file_message,
+                        ARABYBOT_PROVIDER: self.send_arabybot_file_message,
                     }.get(rasayel_api, self.send_whatsapp_with_pdf)
                 else:
                     fn = {
                         "Rasayel": self.rasayel_whatsapp_message,
                         "Bevatel": self.send_bevatel_template_message,
                         RESPOND_IO_PROVIDER: self.send_respond_io_message,
+                        ARABYBOT_PROVIDER: self.send_arabybot_message,
                     }.get(rasayel_api, self.send_whatsapp_without_pdf)
 
                 # "Attach Image": send the latest image added with the "Attach WhatsApp Image"
@@ -1614,7 +1634,7 @@ class ERPGulfNotification(Notification):
                 # Without attach_print the image carries the message as caption (falls back
                 # to text when no image); with attach_print the image is sent after the PDF.
                 send_image = self.get("custom_attach_image") and rasayel_api not in (
-                    "Rasayel", "Bevatel", RESPOND_IO_PROVIDER
+                    "Rasayel", "Bevatel", RESPOND_IO_PROVIDER, ARABYBOT_PROVIDER
                 )
                 if send_image and not (self.attach_print and self.print_format):
                     fn = self.send_whatsapp_with_image
@@ -1943,6 +1963,8 @@ def get_whatsapp_pdf(message: str, docname: str, doctype: str, print_format: str
             result = send_bevatel_file_template_message_pdf(doctype, docname, print_format)
         elif provider == RESPOND_IO_PROVIDER:
             result = send_respond_io_invoice(docname, print_format, pdf_a3=False)
+        elif provider == ARABYBOT_PROVIDER:
+            result = send_arabybot_invoice(docname, print_format, pdf_a3=False)
         else:
             result = send_whatsapp_with_pdf1(message, docname, doctype, print_format)
         return _normalize_whatsapp_result(result)
@@ -1986,6 +2008,10 @@ def get_whatsapp_pdf_a3(
             )
         elif provider == RESPOND_IO_PROVIDER:
             return send_respond_io_invoice(
+                docname, print_format, letterhead=letterhead, language=language or "en", phone=phone
+            )
+        elif provider == ARABYBOT_PROVIDER:
+            return send_arabybot_invoice(
                 docname, print_format, letterhead=letterhead, language=language or "en", phone=phone
             )
         else:

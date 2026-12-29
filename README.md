@@ -22,6 +22,7 @@
   - [Respond.io](#4-respondio)
   - [Firebase Notifications](#5-firebase-notifications)
   - [Corbit SMS](#6-corbit-sms)
+  - [ArabyBot](#7-arabybot)
 - [Webhook Setup](#webhook-setup-for-incoming-messages)
 - [Template Handling](#template-handling-system)
 - [File & Document Sending](#file--document-sending)
@@ -45,7 +46,7 @@ The app overrides the standard Frappe `Notification` doctype to add **WhatsApp S
 
 | Feature | Description |
 |---|---|
-| Multi-provider support | Switch between 4Whats.net, Bevatel, Rasayel, and Respond.io from a single setting |
+| Multi-provider support | Switch between 4Whats.net, Bevatel, Rasayel, Respond.io, and ArabyBot from a single setting |
 | Send PDFs & Documents | Attach Sales Invoice PDFs (standard or PDF/A-3) directly via WhatsApp |
 | Firebase Push Notifications | Send to individual device tokens or broadcast to topics (Android + iOS) |
 | Incoming message webhook | Incoming WhatsApp messages are stored in the **WhatsApp Response** doctype |
@@ -62,7 +63,7 @@ The app overrides the standard Frappe `Notification` doctype to add **WhatsApp S
 
 - ERPNext **v15** (Frappe Framework v15)
 - Python **>= 3.10**
-- An active account with at least one supported provider (4Whats.net, Bevatel, Rasayel, or Respond.io)
+- An active account with at least one supported provider (4Whats.net, Bevatel, Rasayel, Respond.io, or ArabyBot)
 - *(Optional)* A Firebase project with a service-account key for push notifications
 - *(Optional)* A Corbit SMS account ([sms.corbit.sa](https://sms.corbit.sa)) with an API token and an approved sender name
 
@@ -404,6 +405,39 @@ curl -s -X POST "https://api.corbit.sa/api/v1/message-status/<message_id>" \
 
 ---
 
+### 7. ArabyBot
+
+Sends WhatsApp **template** messages through [ArabyBot](https://arabybot.com), from your own number on Meta's official WhatsApp Business API. Select **ArabyBot** as the **WhatsApp Provider** on the Setting tab, then fill in the **ArabyBot** tab:
+
+| Field | Description |
+|---|---|
+| API Key | From **Developer tools** in the ArabyBot dashboard. It starts with `abk_`. The plan must include Developer tools |
+| Send From | Optional. The number to send from, with its country code, when the account has more than one |
+| Invoice Template | Template used by the Sales Invoice buttons and by **Send Test Message** |
+| Invoice Template Language | Language code of the invoice template, e.g. `ar` or `en` |
+| Invoice Template Variables | Optional. `var`/`button` lines for the invoice template, same format as a Notification message |
+
+**Supported:**
+- Template messages from the **Notification** doctype. The Message format is the same as for [Respond.io](#4-respondio): `template_name`, `language`, `var1`, `var2`, … and `button1`, `button2`, … (`body_text` is not used)
+- PDF and PDF/A-3 (ZATCA) as the template's document header: tick **Attach Print**
+- The **Send Invoice to WhatsApp** / **Send Invoice to Different Number** buttons on Sales Invoice
+
+**Nothing goes twice:** every message has its own reference, and ArabyBot never sends the same reference again. If the connection is cut before the answer arrives, the request is repeated once with the same reference.
+
+**Logging:** successful sends are recorded in **WhatsApp Saudi Success Log** with WhatsApp's message ID. Failures go to **Error Log** as *ArabyBot API Error*, with the request and the answer.
+
+| Error | Cause / fix |
+|---|---|
+| `INVALID_KEY` | The key is wrong or was revoked: create one under Developer tools |
+| `NOT_IN_PLAN` | The plan does not include Developer tools |
+| `TEMPLATE_NOT_FOUND` / `TEMPLATE_NOT_APPROVED` | Name or language does not match, or Meta has not approved the template yet |
+| `BAD_VALUES` | A variable, button or document header of the template is missing; the message names it |
+| `UNCERTAIN` | WhatsApp stopped answering and the message may have arrived. Check the conversation before sending again |
+
+API reference: [arabybot.com/developers](https://arabybot.com/developers?lang=en)
+
+---
+
 ## Webhook Setup for Incoming Messages
 
 In your **4Whats.net** dashboard, configure the webhook URL to:
@@ -458,6 +492,7 @@ Enable **Attach Print** and select a **Print Format** on any Notification config
 | Rasayel | Supported | Supported |
 | Bevatel | Supported | Supported |
 | Respond.io | Supported (as template document header) | Supported (as template document header) |
+| ArabyBot | Supported (as template document header) | Supported (as template document header) |
 
 ### From the Sales Invoice Form
 

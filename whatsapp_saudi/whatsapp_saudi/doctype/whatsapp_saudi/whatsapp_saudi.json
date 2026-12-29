@@ -42,6 +42,12 @@
         "respond_io_invoice_template_name",
         "respond_io_invoice_language",
         "respond_io_invoice_variables",
+        "arabybot_tab",
+        "arabybot_api_key",
+        "arabybot_send_from",
+        "arabybot_invoice_template_name",
+        "arabybot_invoice_language",
+        "arabybot_invoice_variables",
         "corbit_sms_tab",
         "corbit_enabled",
         "corbit_base_url",
@@ -140,7 +146,7 @@
             "fieldname": "whatsapp_provider",
             "fieldtype": "Select",
             "label": " WhatsApp Provider",
-            "options": "\nWhats.net\nRasayel\nBevatel\nWAWP\nRespond.io"
+            "options": "\nWhats.net\nRasayel\nBevatel\nWAWP\nRespond.io\nArabyBot"
         },
         {
             "fieldname": "message_template_id",
@@ -380,12 +386,48 @@
             "fieldname": "respond_io_invoice_variables",
             "fieldtype": "Small Text",
             "label": "Invoice Template Variables"
+        },
+        {
+            "fieldname": "arabybot_tab",
+            "fieldtype": "Tab Break",
+            "label": "ArabyBot"
+        },
+        {
+            "description": "From Developer tools in the ArabyBot dashboard. It starts with abk_",
+            "fieldname": "arabybot_api_key",
+            "fieldtype": "Password",
+            "label": "API Key",
+            "length": 500
+        },
+        {
+            "description": "Optional. The number to send from, with its country code, when the account has more than one",
+            "fieldname": "arabybot_send_from",
+            "fieldtype": "Data",
+            "label": "Send From"
+        },
+        {
+            "description": "Template used by the Send Invoice to WhatsApp buttons on Sales Invoice",
+            "fieldname": "arabybot_invoice_template_name",
+            "fieldtype": "Data",
+            "label": "Invoice Template"
+        },
+        {
+            "description": "Language code of the invoice template, e.g. ar or en",
+            "fieldname": "arabybot_invoice_language",
+            "fieldtype": "Data",
+            "label": "Invoice Template Language"
+        },
+        {
+            "description": "Optional. One per line, same format as a Notification message, e.g. var1=\"{{ doc.customer_name }}\" or button1=\"{{ doc.name }}\"",
+            "fieldname": "arabybot_invoice_variables",
+            "fieldtype": "Small Text",
+            "label": "Invoice Template Variables"
         }
     ],
     "index_web_pages_for_search": 1,
     "issingle": 1,
     "links": [],
-    "modified": "2026-12-27 18:00:00.000000",
+    "modified": "2026-12-29 19:00:00.000000",
     "modified_by": "Administrator",
     "module": "Whatsapp Saudi",
     "name": "Whatsapp Saudi",
